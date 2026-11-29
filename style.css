@@ -1,0 +1,13 @@
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 system-ui,sans-serif;background:#f3f5f8;color:#18212f}
+header{background:#14365c;color:#fff;display:flex;flex-wrap:wrap;gap:6px;padding:10px 16px;align-items:center}header:empty{display:none}
+header b{margin-right:12px}header button{background:transparent;border:1px solid #ffffff55}header .sag{margin-left:auto}
+main{max-width:1100px;margin:0 auto;padding:16px}.kart{background:#fff;border:1px solid #dde3ea;border-radius:8px;padding:16px;margin-bottom:14px;overflow-x:auto}
+h1{font-size:21px}h2{font-size:16px;margin:0 0 10px}table{border-collapse:collapse;width:100%}th,td{border-bottom:1px solid #e3e8ee;padding:6px 8px;text-align:left;vertical-align:top}
+td.s,th.s{text-align:right;white-space:nowrap}input,select,textarea{font:inherit;padding:7px;border:1px solid #bcc6d2;border-radius:5px;width:100%;min-width:70px}
+textarea{min-height:80px}label{display:block;font-size:13px;color:#4a5768;margin-bottom:8px}
+.izgara{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+button{font:inherit;background:#1d5fa8;color:#fff;border:0;border-radius:5px;padding:7px 12px;cursor:pointer;margin:2px}button.ikincil{background:#5d6b7c}button.tehlike{background:#a8322d}
+.etiket{display:inline-block;background:#e6eef8;border-radius:10px;padding:1px 9px;font-size:12px}.acil{background:#fbe0de;color:#8c1d18}.uyari{background:#fff4d6;border:1px solid #e8cf7e;border-radius:6px;padding:9px 12px;margin:8px 0}
+#mesaj{position:fixed;bottom:14px;left:50%;transform:translateX(-50%);background:#18212f;color:#fff;padding:9px 16px;border-radius:6px;max-width:92%;display:none}
+.belge{background:#fff;padding:28px;max-width:800px;margin:auto}.belge table th,.belge table td{border:1px solid #333}.belge pre{white-space:pre-wrap;font:inherit}.imza{display:flex;justify-content:space-around;margin-top:50px;text-align:center;gap:20px}
+@media print{header,.yazdirma,#mesaj{display:none!important}body{background:#fff;font-size:12px}main{max-width:none;padding:0}.belge{padding:0}}

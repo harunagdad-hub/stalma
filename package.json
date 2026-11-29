@@ -1,0 +1,2 @@
+{ "name": "satinalma-takip", "version": "1.0.0", "private": true, "engines": { "node": ">=22.13" },
+  "scripts": { "start": "node server.js", "demo": "DB_FILE=deneme.db node server.js --demo", "yedek": "node yedekle.js" } }
