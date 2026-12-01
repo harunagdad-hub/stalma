@@ -5,10 +5,46 @@ const para = k => (k / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, 
 const num = n => Number(n).toLocaleString('tr-TR');
 const gun = s => s ? new Date(s).toLocaleDateString('tr-TR') : '';
 const bugun = () => new Date().toLocaleDateString('sv-SE');
-const DURUM = { gonderildi: 'Gönderildi', degerlendirme: 'Değerlendirmede', sartname: 'Teknik şartname', teklif: 'Teklif toplama', onay: 'Onay', siparis: 'Sipariş', kabul: 'Muayene kabul', tamamlandi: 'Tamamlandı', iade: 'Birime iade', red: 'Reddedildi' };
+const DURUM = { gonderildi: 'Gönderildi', degerlendirme: 'Değerlendirmede', sartname: 'Teknik şartname', teklif: 'Teklif toplama', onay: 'Onay', siparis: 'Sipariş', kabul: 'Muayene kabul', tamamlandi: 'Tamamlandı', iade: 'Birime iade', red: 'Reddedildi', birlestirildi: 'Birleştirildi' };
 const SD = { yok: '-', hazirlaniyor: 'Hazırlanıyor', incelemede: 'İncelemede', onaylandi: 'Onaylandı' };
 const USUL = { '22d': 'Doğrudan temin 22/d', '21f': 'Pazarlık 21/f', ihale: 'İhale', dmo: 'DMO' };
 let ben, ayar;
+
+// Kaynak: ebyu.edu.tr/akademik ve ebyu.edu.tr/idari (30.11.2026)
+const ek = (liste, son) => liste.split(',').map(x => x.trim() + son);
+const BIRIMLER = {
+  'Rektörlük ve idari birimler': ['Rektörlük', 'Genel Sekreterlik', ...ek('Bilgi İşlem, İdari ve Mali İşler, Kütüphane ve Dokümantasyon, Öğrenci İşleri, Personel, Sağlık Kültür ve Spor, Strateji Geliştirme, Yapı İşleri ve Teknik', ' Daire Başkanlığı'), 'Hukuk Müşavirliği', 'Döner Sermaye İşletme Müdürlüğü', 'Bakım, Onarım ve İşletme Birimi', 'Konukevi', 'Afet ve Acil Durum Arama-Kurtarma Birimi', 'AÖF Sınav Koordinatörlüğü', 'ÖSYM Sınav Koordinatörlüğü'],
+  'Fakülteler': [...ek('Diş Hekimliği, Eczacılık, Eğitim, Fen Edebiyat, Güzel Sanatlar, Hukuk, İktisadi ve İdari Bilimler, İlahiyat, Mühendislik-Mimarlık, Sağlık Bilimleri, Tıp, Spor Bilimleri, Yabancı Diller ve Turizm', ' Fakültesi')],
+  'Enstitüler': ek('Fen Bilimleri, Sağlık Bilimleri, Sosyal Bilimler, Deprem Teknolojileri', ' Enstitüsü'),
+  'Yüksekokullar': ek('Ali Cavit Çelebioğlu Sivil Havacılık, Kemaliye Hacı Ali Akın Uygulamalı Bilimler, Yabancı Diller', ' Yüksekokulu'),
+  'Meslek Yüksekokulları': ['Meslek Yüksekokulu', ...ek('Çayırlı, İliç Dursun Yıldırım, Kemah, Kemaliye Hacı Ali Akın, Refahiye, Refahiye Bahar Yıldırım Sağlık Hizmetleri, Sağlık Hizmetleri, Tercan, Turizm ve Otelcilik, Üzümlü', ' Meslek Yüksekokulu')],
+  'Uygulama ve Araştırma Merkezleri': ['Bilgisayar Bilimleri Araştırma ve Uygulama Merkezi (BAUM)', 'Ebu Sehl Numan Efendi Araştırma ve Uygulama Merkezi', ...ek('Atatürk İlkeleri ve İnkılap Tarihi; Bölgesel Stratejik Araştırmalar; Çevre, Kent ve Bölgesel Kalkınma; Deney Hayvanları; Gıda ve Tarımsal Üretim; İş Sağlığı ve Güvenliği; Kadın ve Aile Çalışmaları; Kariyer Geliştirme; Otizm; Öğrenme ve Öğretme; Ölçme ve Değerlendirme; Rehberlik ve Psikolojik Danışmanlık; Sürekli Eğitim; Temel Bilimler; Türkçe Öğretimi; Teknoloji Transfer Ofisi; Uzaktan Eğitim'.replace(/,/g, '¸').replace(/;/g, ','), ' Uygulama ve Araştırma Merkezi').map(x => x.replace(/¸/g, ','))]
+};
+const birimSecenek = secili => {
+  const tum = Object.values(BIRIMLER).flat();
+  return `<option value="">Birim seçin</option>` + (secili && !tum.includes(secili) ? `<option selected>${e(secili)}</option>` : '') +
+    Object.entries(BIRIMLER).map(([g, l]) => `<optgroup label="${e(g)}">${l.map(b => `<option ${b === secili ? 'selected' : ''}>${e(b)}</option>`).join('')}</optgroup>`).join('');
+};
+
+// [ad, ölçü birimi]. Marka yazılmaz.
+const adet = s => s.split(';').map(x => [x.trim(), 'Adet']);
+const lisans = s => s.split(';').map(x => [x.trim(), 'Lisans']);
+const KATALOG = {
+  'Donanım': {
+    'Bilgisayar': adet('Masaüstü bilgisayar; Dizüstü bilgisayar; Hepsi bir arada bilgisayar; İş istasyonu; Tablet; Monitör'),
+    'Çevre birimleri': adet('Klavye; Fare; Kulaklık-mikrofon; Web kamerası; Hoparlör; Barkod okuyucu; Elektronik imza kart okuyucu'),
+    'Yazıcı ve sarf': adet('Lazer yazıcı; Çok fonksiyonlu yazıcı; Tarayıcı; Etiket yazıcısı; Toner; Drum ünitesi; Kartuş'),
+    'Ağ': [...adet('Ağ anahtarı (switch); PoE ağ anahtarı; Yönlendirici (router); Kablosuz erişim noktası; Güvenlik duvarı cihazı; SFP modül; Patch panel; Patch kablo; Kabinet; IP telefon'), ['Ağ kablosu (CAT6)', 'Metre'], ['Fiber optik kablo', 'Metre']],
+    'Sunucu ve depolama': adet('Sunucu; Veri depolama ünitesi; NAS cihazı; Yedekleme cihazı; Sunucu diski; SSD disk; Harici disk; USB bellek; Bellek (RAM); Kesintisiz güç kaynağı (UPS); UPS aküsü'),
+    'Sunum ve güvenlik': adet('Projeksiyon cihazı; Projeksiyon perdesi; Etkileşimli ekran; Video konferans sistemi; Güvenlik kamerası; Kamera kayıt cihazı; Turnike / geçiş kontrol cihazı')
+  },
+  'Yazılım': {
+    'Temel': lisans('İşletim sistemi lisansı; Sunucu işletim sistemi lisansı; Ofis yazılımı lisansı; PDF düzenleme yazılımı'),
+    'Güvenlik ve altyapı': lisans('Antivirüs / uç nokta güvenliği; Güvenlik duvarı lisans yenileme; Yedekleme yazılımı; Sanallaştırma yazılımı; Veritabanı yönetim sistemi lisansı; Ağ izleme yazılımı; Log yönetimi (5651) yazılımı; SSL sertifikası; Uzak destek yazılımı'),
+    'Akademik ve tasarım': lisans('İstatistik analiz yazılımı; Matematik ve mühendislik yazılımı; Bilgisayar destekli tasarım (CAD) yazılımı; Grafik tasarım yazılımı; Video düzenleme yazılımı; İntihal tespit yazılımı; Uzaktan eğitim yazılımı; Video konferans lisansı'),
+    'Hizmet': [['Yazılım bakım ve destek hizmeti', 'Yıl'], ['Web barındırma / alan adı', 'Yıl'], ['Özel yazılım geliştirme', 'Hizmet']]
+  }
+};
 
 function bildir(m) { const d = $('#mesaj'); d.textContent = m; d.style.display = 'block'; clearTimeout(bildir.z); bildir.z = setTimeout(() => d.style.display = 'none', 4500); }
 async function api(yol, govde, yontem) {
@@ -34,14 +70,14 @@ function csv(ad, satirlar) {
 
 function girisEkrani() {
   ben = null; $('#ust').innerHTML = '';
-  $('#ana').innerHTML = `<form class="kart" id="g" style="max-width:360px;margin:60px auto"><h1>Satın Alma Takip</h1>${alan('kadi', 'Kullanıcı adı', '', 'required autocomplete="username"')}${alan('parola', 'Parola', '', 'type="password" required autocomplete="current-password"')}<button>Giriş</button></form>`;
+  $('#ana').innerHTML = `<form class="kart" id="g" style="max-width:360px;margin:60px auto"><h1>EBYÜ Satın Alma Yönetim Sistemi (SAYS)</h1>${alan('kadi', 'Kullanıcı adı', '', 'required autocomplete="username"')}${alan('parola', 'Parola', '', 'type="password" required autocomplete="current-password"')}<button>Giriş</button></form>`;
   $('#g').onsubmit = dene(async () => { await api('giris', form($('#g'))); await basla(); });
 }
 async function basla() {
   const r = await api('ben'); ben = r.kullanici; ayar = r.ayar;
   const sa = ben.rol === 'satinalma';
-  const menu = [['liste', 'Talepler'], ...(ben.rol !== 'teknik' ? [['yeni', 'Yeni talep']] : []), ...(sa ? [['rapor', 'Rapor'], ['firmalar', 'Firmalar'], ['kullanicilar', 'Kullanıcılar'], ['ayarlar', 'Ayarlar']] : []), ['parola', 'Parola']];
-  $('#ust').innerHTML = `<b>Satın Alma Takip</b>${menu.map(([k, v]) => `<button data-git="${k}">${v}</button>`).join('')}<span class="sag">${e(ben.ad)} · ${e(ben.birim)}</span><button id="cikis">Çıkış</button>`;
+  const menu = [['ana', 'Ana ekran'], ['liste', 'Talepler'], ...(ben.rol !== 'teknik' ? [['yeni', 'Yeni talep']] : []), ...(ben.rol !== 'birim' ? [['sablonlar', 'Şablonlar']] : []), ...(sa ? [['belgeler', 'Belgeler'], ['fiyatlar', 'Fiyat geçmişi'], ['rapor', 'Rapor'], ['firmalar', 'Firmalar'], ['kullanicilar', 'Kullanıcılar'], ['ayarlar', 'Ayarlar']] : []), ['parola', 'Parola']];
+  $('#ust').innerHTML = `<b>EBYÜ SAYS</b>${menu.map(([k, v]) => `<button data-git="${k}">${v}</button>`).join('')}<span class="sag">${e(ben.ad)} · ${e(ben.birim)}</span><button id="cikis">Çıkış</button>`;
   tikla('[data-git]', b => git(b.dataset.git));
   tikla('#cikis', async () => { await api('cikis', {}); location.hash = ''; girisEkrani(); });
   ben.degistirmeli ? git('parola') : yonlendir();
@@ -51,7 +87,7 @@ const yonlendir = dene(async () => {
   if (!ben) return;
   const [s, id] = location.hash.slice(1).split('/');
   if (ben.degistirmeli) return SAYFA.parola();
-  await (SAYFA[s] || SAYFA.liste)(id);
+  await (SAYFA[s] || SAYFA.ana)(id);
 });
 window.onhashchange = yonlendir;
 
@@ -62,27 +98,60 @@ SAYFA.parola = () => {
 };
 SAYFA.liste = async () => {
   const l = await api('talepler'), sa = ben.rol === 'satinalma';
-  $('#ana').innerHTML = `<h1>Talepler</h1><div class="kart"><div class="izgara"><label>Ara<input id="ara" placeholder="konu, birim, firma"></label><label>Durum<select id="fd"><option value="">Tümü</option>${secenek(DURUM)}</select></label></div><div id="t"></div>${sa ? '<button class="ikincil" id="x">Excel (CSV) indir</button>' : ''}</div>`;
+  $('#ana').innerHTML = `<h1>Talepler</h1><div class="kart"><div class="izgara"><label>Ara<input id="ara" placeholder="konu, birim, firma"></label>${ben.rol !== 'birim' ? `<label>Birim<select id="fb"><option value="">Tüm birimler</option>${[...new Set(l.map(t => t.birim))].sort((a, b) => a.localeCompare(b, 'tr')).map(b => `<option>${e(b)}</option>`).join('')}</select></label>` : ''}<label>Durum<select id="fd"><option value="">Tümü</option>${secenek(DURUM)}</select></label></div><div id="t"></div>${sa ? '<button class="ikincil" id="x">Excel (CSV) indir</button>' : ''}</div>`;
   let gorunen = l;
   const ciz = () => {
-    const a = $('#ara').value.toLocaleLowerCase('tr'), d = $('#fd').value;
-    gorunen = l.filter(t => (!d || t.durum === d) && `${t.konu} ${t.birim} ${t.firma || ''}`.toLocaleLowerCase('tr').includes(a));
+    const a = $('#ara').value.toLocaleLowerCase('tr'), d = $('#fd').value, br = $('#fb')?.value;
+    gorunen = l.filter(t => (!d || t.durum === d) && (!br || t.birim === br) && `${t.konu} ${t.birim} ${t.firma || ''}`.toLocaleLowerCase('tr').includes(a));
     $('#t').innerHTML = tablo(['No', 'Tarih', 'Birim', 'Konu', 'Durum', 'Şartname', ...(sa ? ['Yaklaşık maliyet'] : [])], gorunen.map(t => `<tr><td>${t.yil}/${t.id}</td><td>${gun(t.tarih)}</td><td>${e(t.birim)}</td><td><a href="#talep/${t.id}">${e(t.konu)}</a> ${t.oncelik === 'Acil' ? '<span class="etiket acil">Acil</span>' : ''}</td><td><span class="etiket">${DURUM[t.durum]}</span></td><td>${SD[t.sartname_durum]}</td>${sa ? `<td class="s">${t.yaklasik ? para(t.yaklasik) : '-'}</td>` : ''}</tr>`));
   };
-  $('#ara').oninput = $('#fd').onchange = ciz; ciz();
+  $('#ara').oninput = $('#fd').onchange = ciz; if ($('#fb')) $('#fb').onchange = ciz; ciz();
   tikla('#x', () => csv('talepler', [['No', 'Tarih', 'Birim', 'Konu', 'Durum', 'Usul', 'EKAP DT No', 'Firma', 'Yaklaşık maliyet (KDV hariç)', 'Seçilen KDV hariç', 'Seçilen KDV dahil'], ...gorunen.map(t => [`${t.yil}/${t.id}`, gun(t.tarih), t.birim, t.konu, DURUM[t.durum], USUL[t.usul], t.ekap_no, t.firma, t.yaklasik / 100, t.net / 100, t.toplam / 100])]));
 };
 
+// Öneri TKYS kodları (yayımlanmış Taşınır Kod Listesi'nden). Emin olunamayan kalemler bilerek boş.
+const TKYS = {
+  'Masaüstü bilgisayar': '255.02.01.01.01', 'Dizüstü bilgisayar': '255.02.01.01.02', 'Tablet': '255.02.01.01.03', 'Monitör': '255.02.01.01.01.03',
+  'Klavye': '150.13.04.01.01', 'Fare': '150.13.04.01.01', 'Web kamerası': '255.02.05.04.01.17', 'Barkod okuyucu': '255.02.02.01.13',
+  'Lazer yazıcı': '255.02.02.01.03', 'Çok fonksiyonlu yazıcı': '255.02.02.01.08', 'Etiket yazıcısı': '255.02.02.01.11', 'Tarayıcı': '255.02.02.02',
+  'Toner': '150.01.04.01', 'Kartuş': '150.01.04.02', 'Drum ünitesi': '150.13.04.02.02',
+  'Ağ anahtarı (switch)': '255.02.04.03.02', 'PoE ağ anahtarı': '255.02.04.03.02', 'Yönlendirici (router)': '255.02.04.03.04', 'Güvenlik duvarı cihazı': '255.02.04.03.08',
+  'Sunucu': '255.02.01.02', 'Kabinet': '255.02.01.02.04', 'Yedekleme cihazı': '255.02.02.04', 'Kesintisiz güç kaynağı (UPS)': '253.02.05.07',
+  'USB bellek': '150.01.08.01.05', 'Bellek (RAM)': '150.13.04.01.05', 'Sunucu diski': '150.13.04.01.03', 'SSD disk': '150.13.04.01.03',
+  'Projeksiyon cihazı': '255.02.05.01.01', 'Etkileşimli ekran': '255.02.05.01.04', 'Projeksiyon perdesi': '255.02.05.01.07', 'Video konferans sistemi': '255.02.05.03.04.02',
+  'Güvenlik kamerası': '255.10.02.05', 'Kamera kayıt cihazı': '255.10.02.05.01', 'Turnike / geçiş kontrol cihazı': '255.10.02.02.01'
+};
+
 function talepFormu(kutu, t, kalemler, kaydet) {
-  kutu.innerHTML = `<form id="tf" class="kart"><h2>${t ? 'Talebi düzenle' : 'İhtiyaç talebi'}</h2>${alan('konu', 'Konu', t?.konu, 'required maxlength="200"')}<label>Gerekçe<textarea name="gerekce" required>${e(t?.gerekce)}</textarea></label><label>Öncelik<select name="oncelik">${secenek({ Normal: 'Normal', Acil: 'Acil' }, t?.oncelik)}</select></label>
-  <table><thead><tr><th>Malzeme / hizmet</th><th>Miktar</th><th>Ölçü</th><th>TKYS taşınır kodu</th><th>Açıklama</th><th></th></tr></thead><tbody id="ks"></tbody></table><button type="button" class="ikincil" id="ke">+ Kalem</button> <button>Gönder</button></form>`;
+  const birimSec = !t && ben.rol === 'satinalma';
+  kutu.innerHTML = `<form id="tf" class="kart"><h2>${t ? 'Talebi düzenle' : 'İhtiyaç talebi'}</h2>${birimSec ? `<label>İhtiyaç sahibi birim<select name="birim" required>${birimSecenek(ben.birim)}</select></label>` : `<p>Birim: <b>${e(t ? t.birim : ben.birim)}</b></p>`}
+  ${alan('konu', 'Konu', t?.konu, 'required maxlength="200"')}<label>Gerekçe<textarea name="gerekce" required>${e(t?.gerekce)}</textarea></label><label>Öncelik<select name="oncelik">${secenek({ Normal: 'Normal', Acil: 'Acil' }, t?.oncelik)}</select></label>
+  <h2>Ne lazım?</h2><div class="turler">${Object.keys(KATALOG).map(x => `<button type="button" class="ikincil" data-tur="${x}" aria-pressed="false">${x}</button>`).join('')}</div><div id="katalog"></div>
+  <h2>Seçilen kalemler (<span id="say">0</span>)</h2><table class="kalemler"><thead><tr><th>Malzeme / hizmet</th><th>Miktar</th><th>Ölçü</th><th>TKYS taşınır kodu</th><th>Açıklama</th><th></th></tr></thead><tbody id="ks"></tbody></table><button type="button" class="ikincil" id="ke">+ Listede yok, elle ekle</button> <button>Gönder</button></form>`;
+  let acik = '';
+  const satir = ad => $$('#ks tr').find(tr => tr.querySelector('[data-a=ad]').value === ad);
+  const say = () => { $('#say').textContent = $$('#ks tr').length; $$('#katalog input').forEach(c => c.checked = !!satir(c.value)); };
   const ekle = (k = {}) => {
     const tr = document.createElement('tr');
-    tr.innerHTML = `<td><input data-a="ad" value="${e(k.ad)}" required></td><td><input data-a="miktar" type="number" step="0.001" min="0.001" value="${e(k.miktar ?? 1)}" required></td><td><input data-a="birim" value="${e(k.birim || 'Adet')}" required></td><td><input data-a="tkys_kodu" value="${e(k.tkys_kodu)}"></td><td><input data-a="aciklama" value="${e(k.aciklama)}"></td><td><button type="button" class="tehlike" aria-label="Kalemi sil">×</button></td>`;
-    tr.querySelector('button').onclick = () => tr.remove(); $('#ks').append(tr);
+    tr.dataset.tur = k.tur || '';
+    const h = (a, etiket, ek) => `<td data-e="${etiket}"><input data-a="${a}" aria-label="${etiket}" ${ek}></td>`;
+    tr.innerHTML = h('ad', 'Malzeme / hizmet', `value="${e(k.ad)}" required`) + h('miktar', 'Miktar', `type="number" step="0.001" min="0.001" value="${e(k.miktar ?? 1)}" required`) + h('birim', 'Ölçü', `value="${e(k.birim || 'Adet')}" required`) + h('tkys_kodu', 'TKYS kodu (isteğe bağlı)', `value="${e(k.tkys_kodu)}"`) + h('aciklama', 'Açıklama', `value="${e(k.aciklama)}"`) + '<td><button type="button" class="tehlike">Sil</button></td>';
+    tr.querySelector('button').onclick = () => { tr.remove(); say(); };
+    $('#ks').append(tr); say();
   };
-  kalemler.length ? kalemler.forEach(ekle) : ekle(); $('#ke').onclick = () => ekle();
-  $('#tf').onsubmit = dene(() => kaydet({ ...form($('#tf')), kalemler: $$('#ks tr').map(tr => Object.fromEntries($$('input', tr).map(i => [i.dataset.a, i.value]))) }));
+  $$('[data-tur]', kutu).forEach(b => { if (b.tagName !== 'BUTTON') return; b.onclick = () => {
+    acik = acik === b.dataset.tur ? '' : b.dataset.tur;
+    $$('.turler button').forEach(x => { const s = x.dataset.tur === acik; x.classList.toggle('ikincil', !s); x.setAttribute('aria-pressed', s); });
+    $('#katalog').innerHTML = !acik ? '' : Object.entries(KATALOG[acik]).map(([g, l]) => `<fieldset><legend>${e(g)}</legend>${l.map(([ad]) => `<label class="secim"><input type="checkbox" value="${e(ad)}">${e(ad)}</label>`).join('')}</fieldset>`).join('');
+    $$('#katalog input').forEach(c => c.onchange = () => {
+      if (!c.checked) satir(c.value)?.remove();
+      else ekle({ tur: acik, ad: c.value, tkys_kodu: TKYS[c.value], birim: Object.values(KATALOG[acik]).flat().find(x => x[0] === c.value)[1] });
+      say();
+    });
+    say();
+  }; });
+  kalemler.forEach(ekle); $('#ke').onclick = () => ekle({ tur: acik });
+  $('#tf').onsubmit = dene(() => kaydet({ ...form($('#tf')), kalemler: $$('#ks tr').map(tr => ({ tur: tr.dataset.tur, ...Object.fromEntries($$('input', tr).map(i => [i.dataset.a, i.value])) })) }));
 }
 SAYFA.yeni = () => talepFormu($('#ana'), null, [], async v => { const r = await api('talepler', v); bildir('Talep gönderildi'); git('talep/' + r.id); });
 
@@ -94,7 +163,7 @@ SAYFA.talep = async id => {
   ${t.sartname ? '<button class="ikincil" data-belge="sartname">Teknik şartname çıktısı</button>' : ''}${sa ? '<button class="ikincil" data-belge="form">Boş teklif formu</button><button class="ikincil" id="formx">Teklif formu (Excel)</button>' : ''}</div>`;
   if (sa) {
     h += `<div class="kart"><h2>Değerlendirme</h2><label>Not (iade ve ret için zorunlu, birim görür)<input id="not"></label>${d.gecisler.map(g => `<button data-durum="${g}" class="${g === 'red' ? 'tehlike' : g === 'iade' ? 'ikincil' : ''}">${DURUM[g]}</button>`).join('') || 'Süreç kapandı.'}</div>
-    <form class="kart" id="rf"><h2>Resmi sistem bilgileri</h2><div class="izgara"><label>Alım usulü<select name="usul">${secenek(USUL, t.usul)}</select></label>${alan('ekap_no', 'EKAP doğrudan temin / kayıt no', t.ekap_no)}${alan('tif_no', 'TKYS taşınır işlem fişi no', t.tif_no)}${alan('mys_no', 'MYS ödeme emri no', t.mys_no)}</div><button>Kaydet</button></form>`;
+    <form class="kart" id="rf"><h2>Resmi sistem bilgileri</h2><div class="izgara"><label>Alım usulü<select name="usul">${secenek(USUL, t.usul)}</select></label>${alan('ekap_no', 'EKAP doğrudan temin / kayıt no', t.ekap_no)}${alan('tif_no', 'TKYS taşınır işlem fişi no', t.tif_no)}${alan('mys_no', 'MYS ödeme emri no', t.mys_no)}${alan('dmo_no', 'DMO sipariş no', t.dmo_no)}</div><button>Kaydet</button></form>`;
   }
   if (t.durum === 'sartname' && ben.rol === 'teknik' && t.sartname_durum === 'hazirlaniyor')
     h += `<div class="kart"><h2>Teknik şartname</h2><div class="uyari">Marka / model belirtmeyin, rekabeti engellemeyen ölçülebilir özellikler yazın.</div><textarea id="sm" style="min-height:260px">${e(t.sartname)}</textarea><button data-s="kaydet" class="ikincil">Taslağı kaydet</button><button data-s="gonder">İncelemeye gönder</button></div>`;
@@ -114,7 +183,7 @@ SAYFA.talep = async id => {
     ${['teklif', 'onay'].includes(t.durum) && d.teklifler.length ? `<div class="izgara"><label>Seçilen teklif<select id="sec">${d.teklifler.map(x => `<option value="${x.id}" ${x.id === (t.secilen || d.enDusuk) ? 'selected' : ''}>${e(x.unvan)}</option>`).join('')}</select></label>${alan('', 'Yasaklılık teyit tarihi (EKAP)', d.teklifler.find(x => x.id === (t.secilen || d.enDusuk))?.yasak_teyit, 'type="date" id="teyit"')}<div><button id="secb">Seçimi kaydet</button></div></div>` : ''}
     <button class="ikincil" data-belge="tutanak">Piyasa fiyat araştırması tutanağı</button><button class="ikincil" data-belge="maliyet">Yaklaşık maliyet cetveli</button></div>`;
     if (t.durum === 'teklif') h += `<form class="kart" id="te"><h2>Teklif gir / güncelle</h2>${firmalar.length ? '' : '<div class="uyari">Önce Firmalar sayfasından firma ekleyin.</div>'}<div class="izgara"><label>Firma<select name="firma" id="tfirma">${firmalar.map(f => `<option value="${f.id}">${e(f.unvan)}</option>`).join('')}</select></label>${alan('tarih', 'Teklif tarihi', bugun(), 'type="date" required')}${alan('yasak_teyit', 'Yasaklılık teyit tarihi', '', 'type="date"')}${alan('notu', 'Not')}</div>
-    <table><thead><tr><th>Kalem</th><th>Birim fiyat (₺, KDV hariç)</th><th>KDV %</th></tr></thead><tbody>${d.kalemler.map(k => `<tr data-k="${k.id}"><td>${e(k.ad)} (${num(k.miktar)} ${e(k.birim)})</td><td><input type="number" step="0.01" min="0.01" class="bf"></td><td><input type="number" step="1" min="0" max="100" value="20" class="kdv"></td></tr>`).join('')}</tbody></table><button>Teklifi kaydet</button></form>`;
+    <table><thead><tr><th>Kalem</th><th>Birim fiyat (₺, KDV hariç)</th><th>KDV %</th></tr></thead><tbody>${d.kalemler.map(k => `<tr data-k="${k.id}"><td>${e(k.ad)} (${num(k.miktar)} ${e(k.birim)})</td><td><input type="number" step="0.01" min="0.01" class="bf"></td><td><input type="number" step="1" min="0" max="100" value="20" class="kdv"></td></tr>`).join('')}</tbody></table><label>Firmanın teklif dosyası (isteğe bağlı: PDF, resim, Word, Excel; en çok 5 MB)<input type="file" id="tdosya" accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx"></label><button>Teklifi kaydet</button></form>`;
   }
   h += `<div class="kart"><h2>İşlem geçmişi</h2>${tablo(['Zaman', 'Kişi', 'İşlem'], d.gecmis.map(g => `<tr><td>${new Date(g.zaman).toLocaleString('tr-TR')}</td><td>${e(g.kim)}</td><td>${e(g.ne.replace(/^Durum: (\w+)/, (_, k) => 'Durum: ' + DURUM[k]))}</td></tr>`))}</div><div id="duzen"></div>`;
   $('#ana').innerHTML = h;
@@ -132,8 +201,8 @@ SAYFA.talep = async id => {
       for (const a of ['tarih', 'yasak_teyit', 'notu']) $('#te').elements[a].value = x ? x[a] : a === 'tarih' ? bugun() : '';
       $$('#te tr[data-k]').forEach(tr => { const f = x?.fiyatlar[tr.dataset.k]; tr.querySelector('.bf').value = f ? f.birim_fiyat / 100 : ''; tr.querySelector('.kdv').value = f ? f.kdv : 20; });
     };
-    $('#tfirma').onchange = doldur; doldur();
-    $('#te').onsubmit = dene(() => yap('teklif', { ...form($('#te')), fiyatlar: $$('#te tr[data-k]').map(tr => ({ kalem: Number(tr.dataset.k), fiyat: tr.querySelector('.bf').value, kdv: tr.querySelector('.kdv').value })) }));
+    $('#tfirma').onchange = () => { doldur(); $('#tdosya').value = ''; }; doldur();
+    $('#te').onsubmit = dene(async () => yap('teklif', { dosya: await teklifDosyasi(), ...form($('#te')), fiyatlar: $$('#te tr[data-k]').map(tr => ({ kalem: Number(tr.dataset.k), fiyat: tr.querySelector('.bf').value, kdv: tr.querySelector('.kdv').value })) }));
   }
   tikla('[data-belge]', b => belge(b.dataset.belge, d));
   tikla('#formx', () => csv(`teklif-formu-${t.id}`, [['Sıra', 'Malzeme', 'Açıklama', 'Miktar', 'Ölçü', 'Birim fiyat (KDV hariç)', 'KDV %', 'Tutar'], ...d.kalemler.map((k, i) => [i + 1, k.ad, k.aciklama, k.miktar, k.birim, '', '', ''])]));
@@ -141,12 +210,15 @@ SAYFA.talep = async id => {
 
 // Yazdırılabilir taslaklar (tarayıcıdan "PDF olarak kaydet").
 function belge(tur, d) {
-  const t = d.talep, bas = { form: 'FİYAT TEKLİF FORMU', tutanak: 'PİYASA FİYAT ARAŞTIRMASI TUTANAĞI (TASLAK)', maliyet: 'YAKLAŞIK MALİYET CETVELİ (TASLAK)', sartname: 'TEKNİK ŞARTNAME' }[tur];
+  const t = d.talep, bas = { form: 'FİYAT TEKLİF FORMU', tutanak: 'PİYASA FİYAT ARAŞTIRMASI TUTANAĞI (TASLAK)', maliyet: 'YAKLAŞIK MALİYET CETVELİ (TASLAK)', sartname: 'TEKNİK ŞARTNAME', onaybelgesi: 'ONAY BELGESİ (TASLAK)', muayene: 'MUAYENE VE KABUL KOMİSYONU TUTANAĞI (TASLAK)' }[tur];
+  const secili = d.teklifler?.find(x => x.id === t.secilen), bos = '........................';
   const imza = a => `<div class="imza">${a.map(x => `<div>${x}<br><br>Ad Soyad / İmza</div>`).join('')}</div>`;
   const kt = (ek, huc) => `<table><thead><tr><th>Sıra</th><th>Malzeme / hizmet</th><th>Miktar</th>${ek.map(x => `<th>${x}</th>`).join('')}</tr></thead><tbody>${d.kalemler.map((k, i) => `<tr><td>${i + 1}</td><td>${e(k.ad)}<br><small>${e(k.aciklama)}</small></td><td>${num(k.miktar)} ${e(k.birim)}</td>${huc(k)}</tr>`).join('')}</tbody></table>`;
   let g = '';
   if (tur === 'form') g = `<p>Aşağıdaki alım için KDV hariç birim fiyat teklifinizi bildirmenizi rica ederiz.</p>${kt(['Birim fiyat (KDV hariç)', 'KDV %', 'Tutar'], () => '<td></td><td></td><td></td>')}<p>Toplam (KDV hariç): ........................ &nbsp; KDV: ........................ &nbsp; Genel toplam: ........................</p><p>Son teklif tarihi/saati: ........................<br>Teslim süresi: ........................<br>Teklif geçerlilik süresi: ........................<br>Firma unvanı: ........................<br>Vergi dairesi / no: ........................<br>Adres, telefon, e-posta: ........................</p>${t.sartname ? '<p>Ekteki teknik şartname teklifin ayrılmaz parçasıdır.</p>' : ''}${imza(['Firma yetkilisi (kaşe)'])}`;
   if (tur === 'sartname') g = `${t.sartname_durum === 'onaylandi' ? '' : '<p><b>TASLAK — henüz onaylanmadı</b></p>'}<pre>${e(t.sartname)}</pre>${imza(['Hazırlayan', 'Kontrol eden', 'Onaylayan'])}`;
+  if (tur === 'onaybelgesi') g = `<p>İşin tanımı: ${e(t.konu)}<br>Gerekçe: ${e(t.gerekce)}<br>Alım usulü: ${USUL[t.usul]}<br>EKAP kayıt no: ${e(t.ekap_no) || bos}<br>Yaklaşık maliyet (KDV hariç): ${d.yaklasik ? para(d.yaklasik) : bos}<br>Kullanılabilir ödenek: ${bos}<br>Bütçe tertibi: ${bos}<br>Görevlendirilen kişiler: ${bos}</p>${kt([], () => '')}<p style="text-align:center">OLUR</p>${imza(['Gerçekleştirme görevlisi', 'Harcama yetkilisi'])}`;
+  if (tur === 'muayene') g = `<p>Yüklenici firma: ${secili ? e(secili.unvan) : bos}<br>Fatura tarih / no: ${bos}<br>Teslim tarihi: ${bos}<br>DMO sipariş no: ${e(t.dmo_no) || '-'}</p>${kt(['Teslim edilen', 'Uygun / Uygun değil'], () => '<td></td><td></td>')}<p>Yapılan muayenede yukarıdaki mal / hizmetin ........................ olduğu görülmüştür.<br>Açıklama: ${bos}</p>${imza(['Komisyon başkanı', 'Üye', 'Üye'])}`;
   if (tur === 'tutanak' || tur === 'maliyet') {
     const l = d.teklifler;
     g = kt(l.map(x => e(x.unvan) + ' (birim fiyat)'), k => l.map(x => `<td class="s">${x.fiyatlar[k.id] ? para(x.fiyatlar[k.id].birim_fiyat) : '—'}</td>`).join(''));
@@ -168,9 +240,13 @@ SAYFA.rapor = async () => {
     const grup = (liste, anahtar) => Object.entries(liste.reduce((o, t) => { const g = o[anahtar(t)] ||= { n: 0, net: 0, toplam: 0 }; g.n++; g.net += t.net; g.toplam += t.toplam; return o; }, {})).sort((a, b) => b[1].toplam - a[1].toplam);
     const gt = (ad, a) => `<div class="kart"><h2>${ad} (sipariş ve sonrası)</h2>${tablo([ad, 'Adet', 'KDV hariç', 'KDV dahil'], grup(alim, a).map(([k, v]) => `<tr><td>${e(k)}</td><td>${v.n}</td><td class="s">${para(v.net)}</td><td class="s">${para(v.toplam)}</td></tr>`))}</div>`;
     const on = alim.filter(t => ['22d', '21f'].includes(t.usul)).reduce((a, t) => a + t.net, 0), tavan = Number(ayar.odenek) * 10;
-    $('#r').innerHTML = `<div class="kart"><h2>%10 takibi (21/f + 22/d)</h2><p>Bu sistemde kayıtlı: <b>${para(on)}</b> (KDV hariç)</p>${tavan ? `<p>Ödeneğin %10'u: ${para(tavan)} · Kullanım: <b>%${(on / tavan * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 })}</b></p>${on > tavan * 0.8 ? '<div class="uyari">%10 sınırının %80\'i aşıldı. Strateji birimiyle kontrol edin.</div>' : ''}` : '<div class="uyari">Ayarlar sayfasında yıllık ödeneği girin.</div>'}<small>Resmi hesap, kurumun tüm alımları ve ödenek türleri üzerinden yapılır; bu yalnız ön takiptir.</small></div>
+    const ih = {};
+    for (const t of yl.filter(t => t.durum !== 'red' && !t.birlesik)) for (const k of t.kalemler) { const a = JSON.stringify([t.birim, k.tur || 'Diğer', k.ad, k.birim]); ih[a] = (ih[a] || 0) + k.miktar; }
+    const ihtiyac = Object.entries(ih).map(([a, m]) => [...JSON.parse(a), m]).sort((a, b) => a[0].localeCompare(b[0], 'tr') || a[2].localeCompare(b[2], 'tr'));
+    $('#r').innerHTML = `<div class="kart"><h2>Birimlere göre ihtiyaçlar (reddedilenler hariç)</h2>${tablo(['Birim', 'Tür', 'Malzeme', 'Miktar'], ihtiyac.map(([b, tur, ad, olcu, m]) => `<tr><td>${e(b)}</td><td>${e(tur)}</td><td>${e(ad)}</td><td>${num(m)} ${e(olcu)}</td></tr>`))}<button class="ikincil yazdirma" id="ix">Excel (CSV) indir</button></div><div class="kart"><h2>%10 takibi (21/f + 22/d)</h2><p>Bu sistemde kayıtlı: <b>${para(on)}</b> (KDV hariç)</p>${tavan ? `<p>Ödeneğin %10'u: ${para(tavan)} · Kullanım: <b>%${(on / tavan * 100).toLocaleString('tr-TR', { maximumFractionDigits: 1 })}</b></p>${on > tavan * 0.8 ? '<div class="uyari">%10 sınırının %80\'i aşıldı. Strateji birimiyle kontrol edin.</div>' : ''}` : '<div class="uyari">Ayarlar sayfasında yıllık ödeneği girin.</div>'}<small>Resmi hesap, kurumun tüm alımları ve ödenek türleri üzerinden yapılır; bu yalnız ön takiptir.</small></div>
     <div class="kart"><h2>Duruma göre talepler</h2>${tablo(['Durum', 'Adet'], grup(yl, t => DURUM[t.durum]).map(([k, v]) => `<tr><td>${k}</td><td>${v.n}</td></tr>`))}</div>${gt('Birim', t => t.birim)}${gt('Firma', t => t.firma)}${gt('Ay (talep tarihi)', t => new Date(t.tarih).toLocaleDateString('tr-TR', { month: 'long' }))}<button class="yazdirma" id="yaz">Yazdır / PDF</button>`;
     tikla('#yaz', () => window.print());
+    tikla('#ix', () => csv(`ihtiyaclar-${y}`, [['Birim', 'Tür', 'Malzeme', 'Ölçü', 'Miktar'], ...ihtiyac]));
   };
   $('#yil').onchange = ciz; ciz();
 };
@@ -183,8 +259,9 @@ SAYFA.firmalar = async () => {
 };
 SAYFA.kullanicilar = async () => {
   const l = await api('kullanicilar'), R = { birim: 'Birim (talep girer)', teknik: 'Teknik (şartname yazar)', satinalma: 'Satın alma yetkilisi' };
-  $('#ana').innerHTML = `<h1>Kullanıcılar</h1><form class="kart" id="kf"><div class="izgara">${alan('ad', 'Ad soyad', '', 'required')}${alan('kadi', 'Kullanıcı adı', '', 'required')}${alan('birim', 'Birim (aynı yazılan birimler talepleri ortak görür)', '', 'required')}<label>Rol<select name="rol">${secenek(R)}</select></label>${alan('parola', 'Geçici parola', '', 'type="password" minlength="8" required autocomplete="new-password"')}</div><button>Ekle</button></form><div class="kart">${tablo(['Ad', 'Kullanıcı adı', 'Birim', 'Rol', ''], l.map(k => `<tr><td>${e(k.ad)}</td><td>${e(k.kadi)}</td><td>${e(k.birim)}</td><td>${R[k.rol]}</td><td>${k.id === ben.id ? '' : `<button data-a="${k.id}" data-v="${k.aktif ? 0 : 1}" class="ikincil">${k.aktif ? 'Kapat' : 'Aç'}</button><button data-p="${k.id}" class="ikincil">Parola sıfırla</button>`}</td></tr>`))}</div>`;
+  $('#ana').innerHTML = `<h1>Kullanıcılar</h1><form class="kart" id="kf"><div class="izgara">${alan('ad', 'Ad soyad', '', 'required')}${alan('kadi', 'Kullanıcı adı', '', 'required')}<label>Birim<select name="birim" required>${birimSecenek()}</select></label><label>Rol<select name="rol">${secenek(R)}</select></label>${alan('parola', 'Geçici parola', '', 'type="password" minlength="8" required autocomplete="new-password"')}</div><button>Ekle</button></form><div class="kart">${tablo(['Ad', 'Kullanıcı adı', 'Birim', 'Rol', ''], l.map(k => `<tr><td>${e(k.ad)}</td><td>${e(k.kadi)}</td><td><select data-birim="${k.id}" aria-label="Birim">${birimSecenek(k.birim)}</select></td><td>${R[k.rol]}</td><td>${k.id === ben.id ? '' : `<button data-a="${k.id}" data-v="${k.aktif ? 0 : 1}" class="ikincil">${k.aktif ? 'Kapat' : 'Aç'}</button><button data-p="${k.id}" class="ikincil">Parola sıfırla</button>`}</td></tr>`))}</div>`;
   $('#kf').onsubmit = dene(async () => { await api('kullanicilar', form($('#kf'))); bildir('Eklendi'); await SAYFA.kullanicilar(); });
+  $$('[data-birim]').forEach(x => x.onchange = dene(async () => { await api('kullanicilar/' + x.dataset.birim, { birim: x.value }); if (Number(x.dataset.birim) === ben.id) await basla(); bildir('Birim güncellendi'); }));
   tikla('[data-a]', async b => { await api('kullanicilar/' + b.dataset.a, { aktif: Number(b.dataset.v) }); await SAYFA.kullanicilar(); });
   tikla('[data-p]', async b => { const p = prompt('Yeni geçici parola (en az 8 karakter)'); if (p) { await api('kullanicilar/' + b.dataset.p, { parola: p }); bildir('Parola sıfırlandı'); } });
 };
@@ -193,4 +270,3 @@ SAYFA.ayarlar = async () => {
   $('#ana').innerHTML = `<h1>Ayarlar</h1><form class="kart" id="af" style="max-width:520px">${alan('kurum', 'Kurum adı', ayar.kurum)}${alan('daire', 'Daire başkanlığı', ayar.daire)}${alan('limit_22d', '22/d limiti (₺, her alım için, KDV hariç)', ayar.limit_22d, 'type="number" step="0.01"')}${alan('limit_donem', 'Limit dönemi', ayar.limit_donem)}<div class="uyari">2026 dönemi: büyükşehir dışı 340.391 ₺, büyükşehir 1.021.827 ₺. Her 1 Şubat'ta güncelleyin.</div>${alan('odenek', "İlgili yıllık ödenek (₺) — %10 takibi için", ayar.odenek, 'type="number" step="0.01"')}<button>Kaydet</button></form>`;
   $('#af').onsubmit = dene(async () => { await api('ayar', form($('#af'))); ayar = (await api('ben')).ayar; bildir('Kaydedildi'); });
 };
-basla().catch(() => girisEkrani());

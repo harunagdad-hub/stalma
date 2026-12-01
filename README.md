@@ -1,4 +1,4 @@
-# Satın Alma Takip
+# EBYÜ Satın Alma Yönetim Sistemi (SAYS)
 
 Gerekli: Node.js 22.13 veya üzeri. Ek paket yok (`npm install` gerekmez).
 
@@ -28,4 +28,12 @@ EKAP, MYS, TKYS ile otomatik bağlantı YOKTUR. Kayıt numaraları elle girilir,
 Belgeler taslaktır; kurumunuzun ve resmi sistemlerin ürettiği formların yerine geçmez.
 
 ## Sonraki sürüm adayları
-Dosya ekleri, muayene kabul komisyonu tutanağı, e-posta bildirimi, kurum kimlik doğrulaması (LDAP/SSO), KVKK incelemesi.
+Kurum kimlik doğrulaması (LDAP/SSO), KVKK incelemesi.
+
+## E-posta bildirimi (isteğe bağlı)
+Sunucuyu şu ortam değişkenleriyle başlatın (bilgileri bilgi işlemden alın, depoya YAZMAYIN):
+`SMTP_HOST`, `SMTP_PORT` (465 veya 587), `SMTP_KULLANICI`, `SMTP_PAROLA`, `SMTP_GONDEREN`.
+Birim kullanıcılarının e-postası Kullanıcılar sayfasından girilir.
+
+## Dosya ekleri
+Dosyalar veritabanında saklanır ve yedeğe dahildir. Dosya başına 5 MB. Virüs taraması yapılmaz.
