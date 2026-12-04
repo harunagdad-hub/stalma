@@ -1,5 +1,5 @@
 'use strict';
-const EK_AD = { talep: 'Talep eki', sartname: 'Şartname eki', teklif: 'Firma teklifi', fatura: 'Fatura', imzali: 'İmzalı belge' };
+const EK_AD = { talep: 'Talep eki', sartname: 'Şartname eki', teklif: 'Firma teklifi', fatura: 'Fatura', imzali: 'İmzalı belge', luzum: 'İhtiyaç / lüzum onayı', onay: 'Onay belgesi', fiyat: 'Piyasa fiyat araştırması', sozlesme: 'Sözleşme', muayene: 'Muayene kabul tutanağı' };
 const gunFarki = t => Math.floor((Date.now() - new Date(t)) / 864e5);
 const kalanGun = t => Math.round((new Date(t) - new Date(bugun())) / 864e5);
 const kapali = ['tamamlandi', 'red', 'birlestirildi'];
@@ -54,7 +54,7 @@ SAYFA.talep = async id => {
   if (d.kaynaklar?.length) ana.querySelector('h1').insertAdjacentHTML('afterend', `<div class="uyari">Birleşik talep: ${d.kaynaklar.map(k => `<a href="#talep/${k.id}">${k.yil}/${k.id} ${e(k.birim)}</a>`).join(' · ')}</div>`);
   const firmalar = sa ? await api('firmalar') : [];
   const turler = sa ? Object.keys(EK_AD) : ben.rol === 'teknik' ? ['talep', 'sartname'] : ['talep'];
-  ekle(`<form class="kart" id="ekf"><h2>Dosya ekleri</h2>${tablo(['Dosya', 'Tür', 'Yükleyen', ''], d.ekler.map(x => `<tr><td><a href="/api/ek/${x.id}" download>${e(x.ad)}</a><br><small>${Math.ceil(x.boyut / 1024)} KB</small></td><td>${EK_AD[x.tur]}${x.unvan ? '<br><small>' + e(x.unvan) + '</small>' : ''}</td><td>${e(x.yukleyen)}<br><small>${gun(x.zaman)}</small></td><td>${sa ? `<button type="button" class="tehlike" data-eksil="${x.id}">Sil</button>` : ''}</td></tr>`))}<div class="izgara"><label>Tür<select name="tur">${turler.map(x => `<option value="${x}">${EK_AD[x]}</option>`).join('')}</select></label>${sa ? `<label id="ekfirma" hidden>Firma<select name="firma"><option value="">Belirtilmedi</option>${firmalar.map(f => `<option value="${f.id}">${e(f.unvan)}</option>`).join('')}</select></label>` : ''}<label>Dosya (PDF, resim, Word, Excel; en çok 5 MB)<input type="file" name="dosya" accept=".pdf,.jpg,.jpeg,.png,.docx,.xlsx" required></label></div><button>Yükle</button></form>`);
+  ekle(`<form class="kart" id="ekf"><h2>Dosya ekleri</h2>${tablo(['Dosya', 'Tür', 'Yükleyen', ''], d.ekler.map(x => `<tr><td><a href="/api/ek/${x.id}" download>${e(x.ad)}</a><br><small>${Math.ceil(x.boyut / 1024)} KB</small></td><td>${EK_AD[x.tur]}${x.unvan ? '<br><small>' + e(x.unvan) + '</small>' : ''}</td><td>${e(x.yukleyen)}<br><small>${gun(x.zaman)}</small></td><td>${sa ? `<button type="button" class="tehlike" data-eksil="${x.id}">Sil</button>` : ''}</td></tr>`))}<div class="izgara"><label>Tür<select name="tur">${turler.map(x => `<option value="${x}">${EK_AD[x]}</option>`).join('')}</select></label>${sa ? `<label id="ekfirma" hidden>Firma<select name="firma"><option value="">Belirtilmedi</option>${firmalar.map(f => `<option value="${f.id}">${e(f.unvan)}</option>`).join('')}</select></label>` : ''}<label>Dosya (PDF, Word, resim, Excel; en çok 5 MB)<input type="file" name="dosya" accept=".pdf,.doc,.docx,.odt,.jpg,.jpeg,.png,.xlsx,.txt" required></label></div><button>Yükle</button></form>`);
   if (sa) $('#ekf').elements.tur.onchange = () => $('#ekfirma').hidden = $('#ekf').elements.tur.value !== 'teklif';
   if (sa) $('#ekf').elements.tur.onchange();
   $('#ekf').onsubmit = dene(async () => {
@@ -106,4 +106,3 @@ SAYFA.kullanicilar = async () => {
   $('#ana').insertAdjacentHTML('beforeend', `<div class="kart"><h2>Birim e-posta bildirimleri</h2><div class="uyari">E-posta yalnız sunucuda SMTP ayarı yapılınca gönderilir (README).</div>${tablo(['Kullanıcı', 'E-posta'], l.map(k => `<tr><td>${e(k.ad)}<br><small>${e(k.birim)}</small></td><td><input type="email" data-ep="${k.id}" value="${e(k.eposta)}" aria-label="E-posta"></td></tr>`))}</div>`);
   $$('[data-ep]').forEach(x => x.onchange = dene(async () => { await api('kullanicilar/' + x.dataset.ep, { eposta: x.value.trim() }); bildir('E-posta kaydedildi'); }));
 };
-basla().catch(() => girisEkrani());

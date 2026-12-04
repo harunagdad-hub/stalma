@@ -105,6 +105,69 @@ sunucu.listen(0, async () => {
     await new Promise(r => setTimeout(r, 500));
     assert(gelen.includes('RCPT TO:<birim@ornek.test>') && gelen.includes('.'), gelen.join('\n'));
     delete process.env.SMTP_HOST; smtp.close();
+
+    // Sözleşmeler, arıza, genel evrak, yenileme
+    const sozB = { firma: f[0].id, konu: 'Switch bakımı', kapsam: 'Kampüs switchleri', birim: 'Bilgi İşlem Daire Başkanlığı', baslangic: '2026-01-01', bitis: '2026-12-31', bedel: 1200.5, bedel_donem: 'aylik', sozlesme_no: 'S-1' };
+    await hata(403, B, 'sozlesmeler'); await hata(403, T, 'sozlesmeler'); await hata(403, B, 'sozlesmeler', sozB);
+    await hata(400, S, 'sozlesmeler', { ...sozB, bitis: '2025-01-01' }); await hata(400, S, 'sozlesmeler', { ...sozB, firma: 9999 });
+    const sid = (await ok(S, 'sozlesmeler', sozB)).j.id;
+    assert.equal((await ok(S, 'sozlesmeler')).j[0].yillik, 120050 * 12);
+    await ok(S, 'sozlesmeler', { ...sozB, id: sid, bedel_donem: 'toplam', bedel: 5000 });
+    assert.equal((await ok(S, 'sozlesmeler')).j[0].yillik, 500000);
+    await ok(S, `sozlesmeler/${sid}/ariza`, { bildirim: '2026-03-01', aciklama: 'Port arızası' });
+    const aid = (await ok(S, 'sozlesmeler/' + sid)).j.arizalar[0].id;
+    await hata(400, S, 'ariza/' + aid, { mudahale: '2026-02-01' });
+    await ok(S, 'ariza/' + aid, { mudahale: '2026-03-03', yapilan: 'Değişti' });
+    assert.equal((await ok(S, 'sozlesmeler/' + sid)).j.arizalar[0].mudahale, '2026-03-03');
+    await hata(400, S, 'genel', { ad: 'x.exe', tur: 'genel', veri }); await hata(404, S, 'genel', { ad: 'x.pdf', tur: 'genel', sozlesme: 9999, veri });
+    await hata(403, B, 'genel', { ad: 'x.pdf', tur: 'genel', veri });
+    await ok(S, 'genel', { ad: 'sozlesme.pdf', tur: 'sozlesme', sozlesme: sid, veri }); await ok(S, 'genel', { ad: 'yazi.pdf', tur: 'genel', veri });
+    const gl = (await ok(S, 'genel')).j; assert.equal(gl.length, 2);
+    assert.equal((await fetch(U + 'genel/' + gl[0].id, { headers: { cookie: S } })).status, 200);
+    assert.equal((await fetch(U + 'genel/' + gl[0].id, { headers: { cookie: B } })).status, 403);
+    assert.equal((await ok(S, 'sozlesmeler/' + sid)).j.ekler.length, 1);
+    const yt = (await ok(S, `sozlesmeler/${sid}/yenile`, {})).j.id;
+    await hata(400, S, `sozlesmeler/${sid}/yenile`, {});
+    assert(!JSON.stringify((await ok(S, 'talepler/' + yt)).j).includes(f[0].unvan));
+    await ok(S, `sozlesmeler/${sid}/sil`, {}); assert.equal((await ok(S, 'genel')).j.length, 1);
+    // Sözleşme inceleme (docx tarama), doc/txt yükleme, ihale dosyası kontrol listesi
+    const zlib = require('node:zlib');
+    const zip = (ad, icerik, defl) => {
+      const ham = Buffer.from(icerik), veri = defl ? zlib.deflateRawSync(ham) : ham, a = Buffer.from(ad);
+      const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(defl ? 8 : 0, 8); lh.writeUInt32LE(veri.length, 18); lh.writeUInt32LE(ham.length, 22); lh.writeUInt16LE(a.length, 26);
+      const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(defl ? 8 : 0, 10); ch.writeUInt32LE(veri.length, 20); ch.writeUInt32LE(ham.length, 24); ch.writeUInt16LE(a.length, 28); ch.writeUInt32LE(0, 42);
+      const ek = Buffer.alloc(22); ek.writeUInt32LE(0x06054b50, 0); ek.writeUInt16LE(1, 8); ek.writeUInt16LE(1, 10); ek.writeUInt32LE(46 + a.length, 12); ek.writeUInt32LE(30 + a.length + veri.length, 16);
+      return Buffer.concat([lh, a, veri, ch, a, ek]);
+    };
+    const xml = '<w:document><w:body><w:p><w:r><w:t>SÖZLEŞME İşin adı: Switch bakımı. Sözleşme bedeli ve süresi aşağıdadır. Ödeme şartları. Kesin teminat alınır. Garanti 2 yıl. Teslim yeri Erzincan. Gecikme cezası uygulanır. Mücbir sebep hâlinde süre uzatılır. Yüklenici bakım ve onarım yapar. Fesih şartları. Uyuşmazlık halinde Erzincan mahkemeleri yetkilidir.</w:t></w:r></w:p></w:body></w:document>';
+    for (const defl of [false, true]) {
+      const dx = zip('word/document.xml', xml, defl).toString('base64');
+      await ok(S, 'genel', { ad: `soz${defl}.docx`, tur: 'sozlesme', sozlesme: (await ok(S, 'sozlesmeler', sozB)).j.id, veri: dx });
+    }
+    const gid = (await ok(S, 'genel')).j.find(x => x.ad === 'soztrue.docx').id;
+    const tr = (await ok(S, `genel/${gid}/tara`)).j;
+    assert.equal(tr.okundu, true); assert.equal(tr.bulunan.t, true); assert.equal(tr.bulunan.k, true); assert.equal(tr.bulunan.g, false); assert.equal(tr.bulunan.y, true);
+    assert.equal((await ok(S, `genel/${(await ok(S, 'genel')).j.find(x => x.ad === 'sozfalse.docx').id}/tara`)).j.okundu, true);
+    await ok(S, 'genel', { ad: 'eski.doc', tur: 'sozlesme', veri }); await ok(S, 'genel', { ad: 'not.txt', tur: 'genel', veri: Buffer.from('x').toString('base64') });
+    assert.equal((await ok(S, `genel/${(await ok(S, 'genel')).j.find(x => x.ad === 'eski.doc').id}/tara`)).j.okundu, false);
+    await hata(403, B, `genel/${gid}/tara`); await hata(403, T, 'sozlesme-maddeleri');
+    assert((await ok(S, 'sozlesme-maddeleri')).j.length >= 15);
+    const sid2 = (await ok(S, 'genel')).j.find(x => x.sozlesme).sozlesme;
+    await ok(S, `sozlesmeler/${sid2}/kontrol`, { madde: 'g', durum: 'yok' }); await ok(S, `sozlesmeler/${sid2}/kontrol`, { madde: 'ihale_uyum', durum: 'var' });
+    await hata(400, S, `sozlesmeler/${sid2}/kontrol`, { madde: 'zzz', durum: 'var' }); await hata(400, S, `sozlesmeler/${sid2}/kontrol`, { madde: 'g', durum: 'belki' }); await hata(403, B, `sozlesmeler/${sid2}/kontrol`, { madde: 'g', durum: 'var' });
+    assert.deepEqual(JSON.parse((await ok(S, 'sozlesmeler/' + sid2)).j.sozlesme.kontrol), { g: 'yok', ihale_uyum: 'var' });
+    await ok(S, `sozlesmeler/${sid2}/kontrol`, { madde: 'g', durum: '' }); assert.deepEqual(JSON.parse((await ok(S, 'sozlesmeler/' + sid2)).j.sozlesme.kontrol), { ihale_uyum: 'var' });
+    await ok(S, 'sozlesmeler', { ...sozB, id: sid2, konu: 'Değişti' }); assert.equal(JSON.parse((await ok(S, 'sozlesmeler/' + sid2)).j.sozlesme.kontrol).ihale_uyum, 'var');
+    await ok(S, D + '/dosya', { madde: 'luzum', yapildi: true }); assert.equal(Object.keys(JSON.parse((await ok(S, D)).j.talep.dosya)).join(), 'luzum');
+    await ok(S, D + '/dosya', { madde: 'luzum', yapildi: false }); assert.equal((await ok(S, D)).j.talep.dosya, '{}');
+    await hata(400, S, D + '/dosya', { madde: 'x y', yapildi: true }); await hata(403, B, D + '/dosya', { madde: 'luzum', yapildi: true });
+    for (const tur of ['luzum', 'onay', 'fiyat', 'sozlesme', 'muayene']) await ok(S, D + '/ek', { ad: tur + '.pdf', tur, veri });
+    await hata(403, B, D + '/ek', { ad: 'o.pdf', tur: 'onay', veri });
+    // Birleşik talep: aynı birimdeki birim kullanıcısı göremez
+    await ok(S, 'kullanicilar', { ad: 'Bİ', kadi: 'bi', birim: 'Bilgi İşlem', rol: 'birim', parola: 'gecici1234' });
+    const BI = (await ok('', 'giris', { kadi: 'bi', parola: 'gecici1234' })).c; await ok(BI, 'parola', { eski: 'gecici1234', yeni: 'yeniparola1' });
+    assert(!(await ok(BI, 'talepler')).j.some(x => x.id === m)); await hata(404, BI, 'talepler/' + m);
+    assert((await ok(S, 'talepler/' + m)).j.talep.birlesik === 1);
     console.log('TÜM TESTLER GEÇTİ');
   } catch (e) { console.error(e); process.exitCode = 1; }
   sunucu.close(); sunucu.closeAllConnections();

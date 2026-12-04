@@ -35,6 +35,13 @@ CREATE TABLE IF NOT EXISTS garanti(id INTEGER PRIMARY KEY, talep INTEGER NOT NUL
 `);
 for (const [tablo, sutun, tanim] of [['talep', 'durum_tarih', "TEXT NOT NULL DEFAULT ''"], ['talep', 'bagli', 'INTEGER'], ['talep', 'birlesik', 'INTEGER NOT NULL DEFAULT 0'], ['talep', 'dmo_no', "TEXT DEFAULT ''"], ['kullanici', 'eposta', "TEXT NOT NULL DEFAULT ''"], ['ek', 'firma', 'INTEGER']])
   if (!db.prepare(`PRAGMA table_info(${tablo})`).all().some(c => c.name === sutun)) db.exec(`ALTER TABLE ${tablo} ADD COLUMN ${sutun} ${tanim}`);
+db.exec(`
+CREATE TABLE IF NOT EXISTS sozlesme(id INTEGER PRIMARY KEY, firma INTEGER NOT NULL REFERENCES firma(id), konu TEXT NOT NULL, kapsam TEXT NOT NULL DEFAULT '', birim TEXT NOT NULL, baslangic TEXT NOT NULL, bitis TEXT NOT NULL, bedel INTEGER NOT NULL DEFAULT 0, bedel_donem TEXT NOT NULL DEFAULT 'yillik', sozlesme_no TEXT NOT NULL DEFAULT '', ekap_no TEXT NOT NULL DEFAULT '', yenileme_talep INTEGER, notu TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS ariza(id INTEGER PRIMARY KEY, sozlesme INTEGER NOT NULL REFERENCES sozlesme(id) ON DELETE CASCADE, bildirim TEXT NOT NULL, aciklama TEXT NOT NULL, mudahale TEXT NOT NULL DEFAULT '', yapilan TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS genel(id INTEGER PRIMARY KEY, sozlesme INTEGER REFERENCES sozlesme(id) ON DELETE CASCADE, ad TEXT NOT NULL, tur TEXT NOT NULL, aciklama TEXT NOT NULL DEFAULT '', veri BLOB NOT NULL, boyut INTEGER NOT NULL, yukleyen TEXT NOT NULL, zaman TEXT NOT NULL);
+`);
+for (const [tablo, sutun, tanim] of [['sozlesme', 'kontrol', "TEXT NOT NULL DEFAULT '{}'"], ['talep', 'dosya', "TEXT NOT NULL DEFAULT '{}'"]])
+  if (!db.prepare(`PRAGMA table_info(${tablo})`).all().some(c => c.name === sutun)) db.exec(`ALTER TABLE ${tablo} ADD COLUMN ${sutun} ${tanim}`);
 if (!db.prepare('SELECT 1 FROM sablon').get()) {
   const ortak = '\n- Ürün yeni ve kullanılmamış olacaktır.\n- Garanti süresi en az ____ yıl olacaktır.\n- Teslim süresi en fazla ____ gün olacaktır.';
   for (const [ad, m] of [
@@ -123,7 +130,7 @@ const log = (talep, u, ne, ic = 0) => run('INSERT INTO gecmis(talep,kim,ne,ic,za
 
 function talepAl(u, id) {
   const t = get('SELECT * FROM talep WHERE id=?', id);
-  const gorebilir = t && (u.rol === 'satinalma' || (u.rol === 'birim' && t.birim === u.birim) || (u.rol === 'teknik' && t.teknik === u.id));
+  const gorebilir = t && (u.rol === 'satinalma' || (u.rol === 'birim' && t.birim === u.birim && !t.birlesik) || (u.rol === 'teknik' && t.teknik === u.id));
   kontrol(gorebilir, 'Talep bulunamadı', 404);
   return t;
 }
@@ -174,7 +181,7 @@ rota('POST', '/api/parola', HERKES, (u, b) => {
 });
 
 rota('GET', '/api/talepler', HERKES, u => {
-  const [kosul, p] = u.rol === 'satinalma' ? ['1', []] : u.rol === 'birim' ? ['birim=?', [u.birim]] : ['teknik=?', [u.id]];
+  const [kosul, p] = u.rol === 'satinalma' ? ['1', []] : u.rol === 'birim' ? ['birim=? AND birlesik=0', [u.birim]] : ['teknik=?', [u.id]];
   return all(`SELECT id,yil,birim,konu,oncelik,durum,sartname_durum,tarih,durum_tarih,birlesik,bagli,usul,secilen,ekap_no FROM talep WHERE ${kosul} ORDER BY id DESC`, ...p).map(t => {
     const { secilen, ...r } = t;
     r.kalemler = kalemleri(t.id).map(k => ({ tur: k.tur, ad: k.ad, miktar: k.miktar, birim: k.birim }));
@@ -315,15 +322,15 @@ rota('POST', '/api/ayar', SA, (u, b) => tx(() => {
 
 
 // ---- Ekler, birleştirme, şablonlar, garanti, fiyat geçmişi ----
-const EK_TURLERI = { satinalma: ['talep', 'sartname', 'teklif', 'fatura', 'imzali'], teknik: ['talep', 'sartname'], birim: ['talep'] };
-const UZANTI = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
+const EK_TURLERI = { satinalma: ['talep', 'sartname', 'teklif', 'fatura', 'imzali', 'luzum', 'onay', 'fiyat', 'sozlesme', 'muayene'], teknik: ['talep', 'sartname'], birim: ['talep'] };
+const UZANTI = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', doc: 'application/msword', odt: 'application/vnd.oasis.opendocument.text', txt: 'text/plain; charset=utf-8' };
 const EK_SINIR = 5 * 1024 * 1024;
 const ekListesi = (u, talep) => all('SELECT e.id,e.ad,e.tur,e.boyut,e.yukleyen,e.zaman,f.unvan FROM ek e LEFT JOIN firma f ON f.id=e.firma WHERE talep=? ORDER BY e.id', talep).filter(x => EK_TURLERI[u.rol].includes(x.tur));
 // İşlem (tx) içinden çağrılır.
 function ekKaydet(u, t, b) {
   kontrol(EK_TURLERI[u.rol].includes(b.tur), 'Bu belge türünü ekleyemezsiniz', 403);
   const ad = metin(b.ad, 'Dosya adı', 150).replace(/[\\/\r\n"]/g, '_');
-  kontrol(UZANTI[ad.split('.').pop().toLowerCase()], 'Yalnız PDF, JPG, PNG, DOCX, XLSX yüklenebilir');
+  kontrol(UZANTI[ad.split('.').pop().toLowerCase()], 'Yalnız PDF, Word (DOC, DOCX, ODT), JPG, PNG, XLSX, TXT yüklenebilir');
   const veri = Buffer.from(String(b.veri || ''), 'base64');
   kontrol(veri.length > 0 && veri.length <= EK_SINIR, 'Dosya boş veya 5 MB üzerinde');
   kontrol(get('SELECT COUNT(*) n FROM ek WHERE talep=?', t.id).n < 30, 'Bir talebe en çok 30 dosya eklenebilir');
@@ -388,6 +395,7 @@ const DURUM_AD = { gonderildi: 'Gönderildi', degerlendirme: 'Değerlendirmede',
 function bildirim(id, durum) {
   if (!process.env.SMTP_HOST) return;
   const t = get('SELECT * FROM talep WHERE id=?', id);
+  if (t.birlesik) return;
   const alicilar = all("SELECT eposta FROM kullanici WHERE rol='birim' AND aktif=1 AND birim=? AND eposta<>''", t.birim);
   // İşlem (transaction) bittikten sonra gönder.
   setImmediate(async () => {
@@ -395,6 +403,141 @@ function bildirim(id, durum) {
       await posta.gonder(a.eposta, `SAYS: ${t.yil}/${t.id} talebiniz — ${durum}`, `"${t.konu}" konulu ${t.yil}/${t.id} numaralı talebinizin durumu: ${durum}\nAyrıntı için SAYS'a giriş yapın.`).catch(e => console.error('E-posta gönderilemedi:', e.message));
   });
 }
+
+// ---- Bakım onarım sözleşmeleri ve genel evrak ----
+const tarihAl = (v, ad) => { v = String(v ?? ''); kontrol(/^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v)), `${ad} geçersiz`); return v; };
+const yillikGider = s => {
+  if (s.bedel_donem === 'yillik') return s.bedel;
+  if (s.bedel_donem === 'aylik') return s.bedel * 12;
+  const yil = Math.max(1, (Date.parse(s.bitis) - Date.parse(s.baslangic)) / 864e5 / 365);
+  return Math.round(s.bedel / yil);
+};
+const SOZ_SQL = 'SELECT s.*, f.unvan FROM sozlesme s JOIN firma f ON f.id=s.firma';
+const sozlesmeAl = id => { const s = get(SOZ_SQL + ' WHERE s.id=?', id); kontrol(s, 'Sözleşme bulunamadı', 404); return s; };
+rota('GET', '/api/sozlesmeler', SA, () => all(SOZ_SQL + ' ORDER BY s.bitis').map(s => ({ ...s, yillik: yillikGider(s) })));
+rota('POST', '/api/sozlesmeler', SA, (u, b) => tx(() => {
+  const firma = Number(b.firma); kontrol(get('SELECT 1 FROM firma WHERE id=?', firma), 'Firma seçin');
+  const baslangic = tarihAl(b.baslangic, 'Başlangıç tarihi'), bitis = tarihAl(b.bitis, 'Bitiş tarihi');
+  kontrol(bitis >= baslangic, 'Bitiş tarihi başlangıçtan önce olamaz');
+  const donem = ['yillik', 'aylik', 'toplam'].includes(b.bedel_donem) ? b.bedel_donem : 'yillik';
+  const bedel = Math.round(sayi(b.bedel === '' || b.bedel == null ? 0 : b.bedel, 'Bedel', 0, 1e12) * 100);
+  const v = [firma, metin(b.konu, 'Konu', 200), metin(b.kapsam, 'Kapsam', 3000, false), metin(b.birim, 'Birim', 150), baslangic, bitis, bedel, donem, metin(b.sozlesme_no, 'Sözleşme no', 60, false), metin(b.ekap_no, 'EKAP no', 60, false), metin(b.notu, 'Not', 1000, false)];
+  if (b.id) {
+    const s = sozlesmeAl(Number(b.id));
+    run('UPDATE sozlesme SET firma=?,konu=?,kapsam=?,birim=?,baslangic=?,bitis=?,bedel=?,bedel_donem=?,sozlesme_no=?,ekap_no=?,notu=? WHERE id=?', ...v, s.id);
+    return { id: s.id };
+  }
+  return { id: Number(run('INSERT INTO sozlesme(firma,konu,kapsam,birim,baslangic,bitis,bedel,bedel_donem,sozlesme_no,ekap_no,notu) VALUES(?,?,?,?,?,?,?,?,?,?,?)', ...v).lastInsertRowid) };
+}));
+rota('GET', '/api/sozlesmeler/(\\d+)', SA, (u, b, id) => {
+  const s = sozlesmeAl(id);
+  return { sozlesme: { ...s, yillik: yillikGider(s) }, arizalar: all('SELECT * FROM ariza WHERE sozlesme=? ORDER BY bildirim DESC, id DESC', id), ekler: all('SELECT id,ad,tur,aciklama,boyut,yukleyen,zaman FROM genel WHERE sozlesme=? ORDER BY id DESC', id) };
+});
+rota('POST', '/api/sozlesmeler/(\\d+)/sil', SA, (u, b, id) => { sozlesmeAl(id); run('DELETE FROM sozlesme WHERE id=?', id); });
+rota('POST', '/api/sozlesmeler/(\\d+)/ariza', SA, (u, b, id) => {
+  sozlesmeAl(id);
+  run('INSERT INTO ariza(sozlesme,bildirim,aciklama) VALUES(?,?,?)', id, tarihAl(b.bildirim, 'Bildirim tarihi'), metin(b.aciklama, 'Arıza açıklaması', 1000));
+});
+rota('POST', '/api/ariza/(\\d+)', SA, (u, b, id) => {
+  const a = get('SELECT * FROM ariza WHERE id=?', id); kontrol(a, 'Kayıt bulunamadı', 404);
+  const m = tarihAl(b.mudahale, 'Müdahale tarihi'); kontrol(m >= a.bildirim, 'Müdahale tarihi bildirimden önce olamaz');
+  run('UPDATE ariza SET mudahale=?, yapilan=? WHERE id=?', m, metin(b.yapilan, 'Yapılan işlem', 1000, false), id);
+});
+rota('POST', '/api/ariza/(\\d+)/sil', SA, (u, b, id) => { run('DELETE FROM ariza WHERE id=?', id); });
+// Bitmek üzere olan sözleşme için yeni alım talebi. Firma ve tutar talebe yazılmaz (birim görür).
+rota('POST', '/api/sozlesmeler/(\\d+)/yenile', SA, (u, b, id) => tx(() => {
+  const s = sozlesmeAl(id);
+  kontrol(!s.yenileme_talep || !get('SELECT 1 FROM talep WHERE id=?', s.yenileme_talep), 'Bu sözleşme için yenileme talebi zaten açıldı');
+  const kalan = (Date.parse(s.bitis) - Date.now()) / 864e5;
+  const tid = Number(run('INSERT INTO talep(yil,olusturan,birim,konu,gerekce,oncelik,tarih) VALUES(?,?,?,?,?,?,?)', new Date().getFullYear(), u.id, s.birim, ('Bakım onarım yenileme: ' + s.konu).slice(0, 200), `Mevcut bakım onarım sözleşmesi ${s.bitis} tarihinde sona eriyor. Hizmetin devamı için yeni alım yapılacaktır.`, kalan <= 30 ? 'Acil' : 'Normal', simdi()).lastInsertRowid);
+  kalemYaz(tid, [{ ad: ('Bakım onarım hizmeti: ' + s.konu).slice(0, 300), miktar: 1, birim: 'Hizmet', aciklama: s.kapsam.slice(0, 1000) }]);
+  run('UPDATE sozlesme SET yenileme_talep=? WHERE id=?', tid, s.id);
+  log(tid, u, 'Sözleşme yenileme talebi olarak oluşturuldu', 1);
+  return { id: tid };
+}));
+
+const GENEL_TUR = ['genel', 'sozlesme', 'servis', 'fatura', 'diger'];
+rota('GET', '/api/genel', SA, () => all('SELECT g.id,g.ad,g.tur,g.aciklama,g.boyut,g.yukleyen,g.zaman,g.sozlesme,s.konu AS sozlesme_konu FROM genel g LEFT JOIN sozlesme s ON s.id=g.sozlesme ORDER BY g.id DESC'));
+rota('POST', '/api/genel', SA, (u, b) => tx(() => {
+  kontrol(GENEL_TUR.includes(b.tur), 'Belge türü geçersiz');
+  const soz = b.sozlesme ? sozlesmeAl(Number(b.sozlesme)).id : null;
+  const ad = metin(b.ad, 'Dosya adı', 150).replace(/[\\/\r\n"]/g, '_');
+  kontrol(UZANTI[ad.split('.').pop().toLowerCase()], 'Yalnız PDF, Word (DOC, DOCX, ODT), JPG, PNG, XLSX, TXT yüklenebilir');
+  const veri = Buffer.from(String(b.veri || ''), 'base64');
+  kontrol(veri.length > 0 && veri.length <= EK_SINIR, 'Dosya boş veya 5 MB üzerinde');
+  run('INSERT INTO genel(sozlesme,ad,tur,aciklama,veri,boyut,yukleyen,zaman) VALUES(?,?,?,?,?,?,?,?)', soz, ad, b.tur, metin(b.aciklama, 'Açıklama', 300, false), veri, veri.length, u.ad, simdi());
+}));
+rota('POST', '/api/genel/(\\d+)/sil', SA, (u, b, id) => { run('DELETE FROM genel WHERE id=?', id); });
+
+// ---- Sözleşme inceleme (4735 sayılı Kanun md. 7: sözleşmede bulunması zorunlu hususlar) ----
+const SOZ_MADDE = [
+  ['a', 'İşin adı, niteliği, türü ve miktarı', /is(in)? (adi|tanimi|konusu|niteligi)|sozlesmenin konusu|konu/],
+  ['b', 'İdarenin adı ve adresi', /idare|universite|rektorlug/],
+  ['c', 'Yüklenicinin adı/unvanı ve tebligat adresi', /yuklenici|firma/],
+  ['d', 'Alt yüklenicilere ilişkin hüküm', /alt yuklenici|taseron/],
+  ['e', 'Sözleşme bedeli, türü ve süresi', /(sozlesme )?bedel|sozlesme sures|sure/],
+  ['f', 'Ödeme yeri, şartları ve avans', /odeme|avans/],
+  ['g', 'Fiyat farkı', /fiyat fark/],
+  ['h', 'Ulaşım, sigorta, vergi, resim, harç giderleri ve kimin ödeyeceği', /damga vergisi|vergi|resim|harc|sigorta|nakliye|ulasim/],
+  ['j', 'Montaj, işletmeye alma, eğitim, bakım-onarım, yedek parça şartları', /montaj|kurulum|bakim|onarim|yedek parca|egitim/],
+  ['k', 'Kesin teminat miktarı ve iadesi', /kesin teminat|teminat/],
+  ['l', 'Garanti süresi ve şartları', /garanti/],
+  ['m', 'İşin yapılma yeri, teslim şekli ve şartları', /teslim|isin yapilacagi yer|yapilma yeri/],
+  ['n', 'Gecikme halinde alınacak cezalar', /gecikme cezasi|gecikme halinde|ceza/],
+  ['o', 'Mücbir sebepler, süre uzatımı, iş artışı/eksilişi', /mucbir|sure uzat|is artis|is eksilis/],
+  ['p', 'Denetim, muayene ve kabul şartları', /muayene|kabul|denetim/],
+  ['s', 'Sözleşmede değişiklik yapılma şartları', /sozlesmede degisiklik|degisiklik|ek sozlesme/],
+  ['t', 'Sözleşmenin feshine ilişkin şartlar', /fesih|feshi/],
+  ['u', 'Yüklenicinin çalıştıracağı personele ilişkin sorumluluklar', /personel|calistir|isci/],
+  ['v', 'İhale dokümanının (şartname vb.) sözleşme eki olduğu', /sozlesmenin eki|ekleri|sartname|ihale dokuman/],
+  ['y', 'Anlaşmazlıkların çözümü', /uyusmazlik|anlasmazlik|mahkeme|icra daire/],
+];
+const sade = t => String(t).toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c');
+function zipDosya(buf, ad) {
+  let p = buf.length - 22;
+  while (p >= 0 && buf.readUInt32LE(p) !== 0x06054b50) p--;
+  kontrol(p >= 0, 'Dosya okunamadı');
+  const n = buf.readUInt16LE(p + 10); p = buf.readUInt32LE(p + 16);
+  for (let i = 0; i < n && buf.readUInt32LE(p) === 0x02014b50; i++) {
+    const yontem = buf.readUInt16LE(p + 10), boyut = buf.readUInt32LE(p + 20), a = buf.readUInt16LE(p + 28), x = buf.readUInt16LE(p + 30), y = buf.readUInt16LE(p + 32), yer = buf.readUInt32LE(p + 42);
+    if (buf.toString('utf8', p + 46, p + 46 + a) === ad) {
+      const bas = yer + 30 + buf.readUInt16LE(yer + 26) + buf.readUInt16LE(yer + 28), ham = buf.subarray(bas, bas + boyut);
+      return yontem === 8 ? require('node:zlib').inflateRawSync(ham, { maxOutputLength: 30e6 }) : ham;
+    }
+    p += 46 + a + x + y;
+  }
+  return null;
+}
+function belgeMetni(ad, veri) {
+  const uz = ad.split('.').pop().toLowerCase();
+  if (uz === 'txt') return veri.toString('utf8');
+  const xml = (uz === 'docx' ? zipDosya(veri, 'word/document.xml') : uz === 'odt' ? zipDosya(veri, 'content.xml') : null)?.toString('utf8');
+  if (xml == null) return null;
+  return xml.replace(/<\/(w:p|text:p|text:h)>/g, '\n').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'");
+}
+rota('GET', '/api/sozlesme-maddeleri', SA, () => SOZ_MADDE.map(([id, ad]) => ({ id, ad })));
+rota('GET', '/api/genel/(\\d+)/tara', SA, (u, b, id) => {
+  const g = get('SELECT ad,veri FROM genel WHERE id=?', id); kontrol(g, 'Dosya bulunamadı', 404);
+  let metin_;
+  try { metin_ = belgeMetni(g.ad, Buffer.from(g.veri)); } catch { metin_ = null; }
+  if (metin_ == null || metin_.trim().length < 50) return { okundu: false, uzanti: g.ad.split('.').pop().toLowerCase() };
+  const t = sade(metin_);
+  return { okundu: true, karakter: t.length, bulunan: Object.fromEntries(SOZ_MADDE.map(([k, , re]) => [k, re.test(t)])) };
+});
+rota('POST', '/api/sozlesmeler/(\\d+)/kontrol', SA, (u, b, id) => {
+  const s = sozlesmeAl(id), mevcut = JSON.parse(s.kontrol || '{}');
+  kontrol(typeof b.madde === 'string' && (SOZ_MADDE.some(m => m[0] === b.madde) || b.madde === 'ihale_uyum'), 'Madde geçersiz');
+  kontrol(['', 'var', 'yok', 'yok_gerekmez'].includes(b.durum), 'Durum geçersiz');
+  if (b.durum) mevcut[b.madde] = b.durum; else delete mevcut[b.madde];
+  run('UPDATE sozlesme SET kontrol=? WHERE id=?', JSON.stringify(mevcut), s.id);
+});
+// İhale dosyası kontrol listesi: elle işaretlenen maddeler
+rota('POST', '/api/talepler/(\\d+)/dosya', SA, (u, b, id) => {
+  const t = talepAl(u, id), mevcut = JSON.parse(t.dosya || '{}');
+  kontrol(typeof b.madde === 'string' && /^[a-z0-9_]{1,30}$/.test(b.madde), 'Madde geçersiz');
+  if (b.yapildi) mevcut[b.madde] = simdi(); else delete mevcut[b.madde];
+  run('UPDATE talep SET dosya=? WHERE id=?', JSON.stringify(mevcut), t.id);
+});
 
 const OTURUM_MS = 8 * 3600e3, denemeler = new Map();
 const cerez = r => /(?:^|;\s*)oturum=([\w-]+)/.exec(r.headers.cookie || '')?.[1];
@@ -411,7 +554,7 @@ function govde(req, sinir = 300000) {
     req.on('error', red);
   });
 }
-const STATIK = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/ek.js': ['ek.js', 'text/javascript'] };
+const STATIK = { '/': ['index.html', 'text/html'], '/app.js': ['app.js', 'text/javascript'], '/style.css': ['style.css', 'text/css'], '/ek.js': ['ek.js', 'text/javascript'], '/soz.js': ['soz.js', 'text/javascript'], '/ihale.js': ['ihale.js', 'text/javascript'] };
 
 const sunucu = http.createServer(async (req, res) => {
   res.setHeader('Content-Security-Policy', "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
@@ -427,7 +570,7 @@ const sunucu = http.createServer(async (req, res) => {
     let b = {};
     if (req.method !== 'GET') {
       kontrol((req.headers['content-type'] || '').startsWith('application/json'), 'JSON bekleniyor', 415);
-      b = await govde(req, /^\/api\/talepler\/\d+\/(ek|teklif)$/.test(yol) && kim(req) ? 7.5e6 : 300000);
+      b = await govde(req, /^\/api\/(talepler\/\d+\/(ek|teklif)|genel)$/.test(yol) && kim(req) ? 7.5e6 : 300000);
     }
     const secure = process.env.HTTPS === '1' ? '; Secure' : '';
     if (req.method === 'POST' && yol === '/api/giris') {
@@ -457,6 +600,13 @@ const sunucu = http.createServer(async (req, res) => {
       kontrol(!u.degistirmeli, 'Önce parolanızı değiştirin', 403);
       const x = get('SELECT * FROM ek WHERE id=?', Number(dosya[1])); kontrol(x, 'Dosya yok', 404);
       talepAl(u, x.talep); kontrol(EK_TURLERI[u.rol].includes(x.tur), 'Dosya yok', 404);
+      res.writeHead(200, { 'Content-Type': UZANTI[x.ad.split('.').pop().toLowerCase()], 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(x.ad)}` });
+      return res.end(Buffer.from(x.veri));
+    }
+    const genel = req.method === 'GET' && /^\/api\/genel\/(\d+)$/.exec(yol);
+    if (genel) {
+      kontrol(u.rol === 'satinalma' && !u.degistirmeli, 'Yetkiniz yok', 403);
+      const x = get('SELECT * FROM genel WHERE id=?', Number(genel[1])); kontrol(x, 'Dosya yok', 404);
       res.writeHead(200, { 'Content-Type': UZANTI[x.ad.split('.').pop().toLowerCase()], 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(x.ad)}` });
       return res.end(Buffer.from(x.veri));
     }
