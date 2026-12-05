@@ -261,7 +261,19 @@ SAYFA.yonetim = () => {
 // ---------- Talep sayfası: sıradaki adım + sekmeler ----------
 function siradaki(t, d) {
   const tk = d.teklifler || [], sec = tk.find(x => x.id === t.secilen);
-  if (ben.rol === 'teknik') return t.sartname_durum === 'hazirlaniyor' ? ['Teknik şartnameyi yazıp incelemeye gönderin.', 'ozet'] : t.sartname_durum === 'incelemede' ? ['Şartname incelemede. Satın alma onayını bekleyin.', 'ozet'] : null;
+  if (ben.rol === 'teknik') return t.sartname_durum === 'hazirlaniyor' ? ['Teknik şartnameyi bu sayfadaki “Teknik şartname” bölümüne yazın (isterseniz hazır şablon ekleyin) ve “İncelemeye gönder”e basın.', 'ozet'] : t.sartname_durum === 'incelemede' ? ['Şartnameniz satın alma yetkilisinde incelemede. Düzeltme istenirse burada not görürsünüz ve şartnameyi tekrar düzenlersiniz.', 'ozet'] : t.sartname_durum === 'onaylandi' ? ['Şartname onaylandı. Sizden başka işlem beklenmiyor.', 'ozet'] : null;
+  if (ben.rol === 'birim') return ({
+    gonderildi: ['Talebiniz satın almaya iletildi. Değerlendirilmesini bekleyin. Bir hata fark ederseniz “Düzenle” ile düzeltebilirsiniz.'],
+    degerlendirme: ['Satın alma yetkilisi talebinizi değerlendiriyor. Sizden işlem beklenmiyor.'],
+    sartname: ['Teknik personel şartname hazırlıyor. Sizden işlem beklenmiyor.'],
+    teklif: ['Firmalardan teklif toplanıyor. Sizden işlem beklenmiyor.'],
+    onay: ['Alım onay aşamasında. Sizden işlem beklenmiyor.'],
+    siparis: ['Sipariş verildi. Mal / hizmet teslim edilince muayene kabul için birimden bir kişinin hazır bulunması gerekir; Bilgi İşlem sizi arayacaktır.'],
+    kabul: ['Teslim alındı, muayene kabul işlemi yapılıyor. Garanti belgesi ve kullanım kılavuzu varsa Bilgi İşlem’e iletin.'],
+    tamamlandi: ['Alım tamamlandı. Mal / hizmet için sorun yaşarsanız garanti süresi içinde Bilgi İşlem’e bildirin.'],
+    iade: ['Talebiniz düzeltme için size iade edildi. “İşlem geçmişi”ndeki notu okuyun, “Düzenle” ile düzeltip yeniden gönderin.'],
+    red: ['Talebiniz reddedildi. Nedenini “İşlem geçmişi”ndeki notta görebilirsiniz; gerekirse yeni talep açın.']
+  })[t.durum]?.concat('ozet') || null;
   if (ben.rol !== 'satinalma' || t.birlesik) return null;
   switch (t.durum) {
     case 'gonderildi': return ['Talebi inceleyin: değerlendirmeye alın, iade edin ya da reddedin.', 'ozet'];
@@ -275,14 +287,21 @@ function siradaki(t, d) {
   }
   return null;
 }
+
+const ADIMLAR = [['gonderildi', 'Gönderildi'], ['degerlendirme', 'Değerlendirme'], ['sartname', 'Şartname'], ['teklif', 'Teklif'], ['onay', 'Onay'], ['siparis', 'Sipariş'], ['kabul', 'Muayene kabul'], ['tamamlandi', 'Tamamlandı']];
+function adimCubugu(t) {
+  if (['iade', 'red', 'birlestirildi'].includes(t.durum)) return `<div class="adimlar"><span class="adim ozel">${e(DURUM[t.durum])}</span></div>`;
+  const simdi = ADIMLAR.findIndex(x => x[0] === t.durum), sartnameYok = t.sartname_durum === 'yok';
+  return `<div class="adimlar" aria-label="Talep aşamaları">${ADIMLAR.map(([k, ad], i) => `<span class="adim ${i < simdi || t.durum === 'tamamlandi' ? 'bitti' : i === simdi ? 'simdi' : ''} ${k === 'sartname' && sartnameYok && i < simdi ? 'atlandi' : ''}">${i + 1}. ${ad}</span>`).join('')}</div>`;
+}
 const SEKME = { ozet: 'Özet', teklif: 'Teklifler', evrak: 'Evrak', gecmis: 'Geçmiş' };
 let sonTalep = null, sonSekme = 'ozet';
 const talepSayfasi4 = SAYFA.talep;
 SAYFA.talep = async id => {
   await talepSayfasi4(id);
   if (ben.rol !== 'satinalma') {
-    const d = await api('talepler/' + id), s = siradaki(d.talep, d);
-    if (s) $('#ana').querySelector('h1')?.insertAdjacentHTML('afterend', `<div class="kart sirada"><b>Sıradaki adım:</b> ${e(s[0])}</div>`);
+    const d = await api('talepler/' + id), s = siradaki(d.talep, d), h1 = $('#ana').querySelector('h1');
+    if (h1) h1.insertAdjacentHTML('afterend', adimCubugu(d.talep) + (s ? `<div class="kart sirada"><b>Sıradaki adım:</b> ${e(s[0])}</div>` : ''));
     return;
   }
   const d = await api('talepler/' + id), t = d.talep, ana = $('#ana'), h1 = ana.querySelector('h1');
@@ -301,10 +320,67 @@ SAYFA.talep = async id => {
   const parcalar = [...ana.children].filter(c => c !== h1 && !c.classList.contains('uyari'));
   parcalar.forEach(c => c.dataset.sekme = sekmeOf(c));
   const s = siradaki(t, d);
-  h1.insertAdjacentHTML('afterend', `${s ? `<div class="kart sirada"><b>Sıradaki adım:</b> ${e(s[0])}${s[1] !== 'ozet' ? ` <button class="ikincil" data-sek="${s[1]}">${SEKME[s[1]]} sekmesine git →</button>` : ''}</div>` : ''}<div class="sekmeler">${Object.entries(SEKME).map(([k, v]) => `<button data-sek="${k}">${v}</button>`).join('')}</div>`);
+  h1.insertAdjacentHTML('afterend', `${adimCubugu(t)}${s ? `<div class="kart sirada"><b>Sıradaki adım:</b> ${e(s[0])}${s[1] !== 'ozet' ? ` <button class="ikincil" data-sek="${s[1]}">${SEKME[s[1]]} sekmesine git →</button>` : ''}</div>` : ''}<div class="sekmeler">${Object.entries(SEKME).map(([k, v]) => `<button data-sek="${k}">${v}</button>`).join('')}</div>`);
   const goster = k => { sonSekme = k; parcalar.forEach(c => c.hidden = c.dataset.sekme !== k); $$('.sekmeler [data-sek]').forEach(b => b.classList.toggle('aktif', b.dataset.sek === k)); };
   tikla('[data-sek]', b => { goster(b.dataset.sek); window.scrollTo(0, 0); });
   goster(sonSekme);
+};
+
+// ---------- Yardım: rol bazlı adım adım kılavuz ----------
+const KILAVUZ = {
+  birim: ['Birim kullanıcısı', [
+    ['Giriş', 'Parola', 'Verilen kullanıcı adı ve parolayla girin. İlk girişte parolanızı değiştirmeniz istenir.'],
+    ['Yeni talep', 'Yeni talep', 'Yazılım veya Donanım seçin, katalogdan ihtiyacınız olan kalemleri işaretleyin (katalogda yoksa kendiniz yazın), miktarı ve gerekçeyi girin. Acil ise işaretleyin, sonra Gönder’e basın.'],
+    ['Takip', 'Talepler', 'Talepleriniz listelenir. Bir talebe dokunun: sayfanın üstündeki adım çubuğu talebin hangi aşamada olduğunu, mavi kutu ise sizden bir işlem beklenip beklenmediğini söyler.'],
+    ['Düzeltme', 'Talepler → talep → Düzenle', 'Talep “Birime iade” durumuna geçerse nedenini İşlem geçmişi’ndeki notta okuyun, Düzenle ile düzeltin ve yeniden gönderin. Gönderilmiş ama henüz değerlendirilmemiş talebi de düzenleyebilirsiniz.'],
+    ['Ek dosya', 'Talep sayfası → Dosya ekleri', 'Teknik özellik yazısı, fotoğraf veya yazı gibi belgeleri talebe ekleyin. En çok 5 MB; PDF, Word, resim kabul edilir.'],
+    ['Teslimat', 'Talep sayfası', 'Sipariş verildiğinde mavi kutu sizi bilgilendirir. Teslimde birimden bir kişi muayene kabulde hazır bulunur; garanti belgesini Bilgi İşlem’e iletin.']]],
+  teknik: ['Teknik personel', [
+    ['Giriş', 'Parola', 'Verilen kullanıcı adı ve parolayla girin. İlk girişte parolanızı değiştirin.'],
+    ['Size atanan talepler', 'Ana ekran, Talepler', 'Yalnız size atanan talepler görünür. Ana ekrandaki “Sizi bekleyenler” kutusu şartname yazmanız gerekenleri listeler.'],
+    ['Şartname yazma', 'Talepler → talep → Teknik şartname', 'Şartname alanına teknik özellikleri yazın. Hazır metin için Şablon ekle düğmesini kullanın. Markaya yönlendirme yapmayın; “eşdeğeri” ifadesini kullanın.'],
+    ['İncelemeye gönderme', 'Talep sayfası', 'Yazınca “İncelemeye gönder”e basın. Satın alma yetkilisi onaylar ya da düzeltme notuyla geri gönderir; geri gelirse düzeltip yeniden gönderin.'],
+    ['Şablonlar', 'Şablonlar', 'Sık kullandığınız şartname metinlerini buradan görebilirsiniz.']]],
+  satinalma: ['Satın alma yetkilisi', [
+    ['Yeni talepleri görün', 'Ana ekran', '“Sizi bekleyenler” kutusu değerlendirme, şartname inceleme, onay ve muayene bekleyenleri listeler. Aynı işi isteyen birden çok talep varsa Talepler listesinden birleştirin.'],
+    ['Değerlendirme', 'Talepler → talep → Özet → Değerlendirme', 'Talebi inceleyin: Değerlendirmeye al, Birime iade et (not yazın) ya da Reddet. Katalog kalemlerinin TKYS kodlarını kontrol edin.'],
+    ['Şartname', 'Özet → Teknik şartname', 'Şartname gerekiyorsa teknik personele atayın; gerekmiyorsa “Şartname gerekmiyor” deyin. Personel yazıp gönderince okuyup Onayla ya da düzeltmeye gönder.'],
+    ['Firmalar', 'Yönetim → Firmalar', 'Teklif alacağınız firmaları ekleyin (unvan, vergi no, adres, yetkili, IBAN). Bilgiler sipariş, sözleşme ve tutanaklara kendiliğinden yazılır.'],
+    ['Teklif isteme', 'Özet → Boş teklif formu / Teklif formu (Excel)', 'Teklif toplama aşamasına geçin. Excel formunu e-postayla firmalara gönderin. Davet yazısı için Evrak sekmesindeki kontrol listesinden taslak alın.'],
+    ['Teklifleri girme', 'Teklifler sekmesi', 'Firma doldurup geri gönderince “Firmadan gelen teklif formunu içe aktar”a yükleyin ya da “Teklif gir” formunu elle doldurun. Yasaklılık teyit tarihini EKAP’tan bakıp yazın.'],
+    ['Karşılaştırma ve seçim', 'Teklifler sekmesi', 'Yaklaşık maliyet, 22/d limiti ve en uygun teklif otomatik hesaplanır. Seçtiğiniz firma için Özet’ten Onay aşamasına geçin.'],
+    ['Evrak', 'Evrak sekmesi → İhale dosyası kontrol listesi', 'Lüzum onayı, piyasa fiyat araştırması, yaklaşık maliyet ve onay belgesi için Taslak’ı yazdırıp imzalatın, imzalı halini Yükle ile ekleyin. Eksik evrak kırmızı/sarı etiketle görünür.'],
+    ['EKAP', 'Evrak sekmesi → EKAP giriş özeti / EKAP paketi', 'EKAP’a kaydı elle yapın; giriş özetindeki bilgileri kopyalayın, belgeleri ZIP paketinden yükleyin. EKAP kayıt numarasını “Resmi sistem bilgileri”ne yazın.'],
+    ['Sipariş', 'Özet → Değerlendirme → Siparişe geç', 'Sipariş yazısını Evrak sekmesinden alıp firmaya gönderin. Sipariş için EKAP kayıt numarası ve yasaklılık teyidi gerekir (DMO hariç).'],
+    ['Teslim ve kapanış', 'Muayene kabul → Evrak sekmesi', 'Mal gelince Muayene kabula geçin; tutanağı ve faturayı yükleyin, TKYS fişi ve MYS ödeme emri numaralarını girin, talebi Tamamlandı yapın. Garanti bitişi için Garanti/lisans bölümünü doldurun.'],
+    ['Sonuç bildirimi', 'Ana ekran', '22/d alımlarını ayın 10’una kadar Kuruma bildirmeyi unutmayın; ayın ilk günlerinde Ana ekranda hatırlatma çıkar.'],
+    ['Bakım sözleşmeleri', 'Sözleşmeler', 'Sözleşmeleri girin (toplu Excel yükleme de var), bitişe 90 gün kala sarı, 30 günde kırmızı uyarı çıkar. Sözleşme içinde inceleme listesi ve yenileme talebi vardır.'],
+    ['Diğer evrak', 'Evrak', 'Talebe bağlı olmayan yazı ve belgeleri yükleyin, boş evrak şablonlarını yazdırın.'],
+    ['Raporlama ve yönetim', 'Yönetim', 'Rapor, fiyat geçmişi, kullanıcı ekleme, ayarlar (kurum adı, limitler) buradadır.']]]
+};
+SAYFA.yardim = () => {
+  let rol = ben.rol;
+  const ciz = () => {
+    const [ad, adimlar] = KILAVUZ[rol];
+    $('#ana').innerHTML = `<h1>Yardım — ${e(ad)} için adımlar</h1>${ben.rol === 'satinalma' ? `<div class="sekmeler">${Object.entries(KILAVUZ).map(([k, v]) => `<button data-rol="${k}" class="${k === rol ? 'aktif' : ''}">${e(v[0])}</button>`).join('')}</div><p><small>Diğer kullanıcılara ne anlatacağınızı görmek için rolü seçin.</small></p>` : ''}
+    <ol class="kilavuz">${adimlar.map(([b, nerede, ac]) => `<li class="kart"><h2>${e(b)}</h2><p><span class="etiket">Nerede: ${e(nerede)}</span></p><p>${e(ac)}</p></li>`).join('')}</ol>`;
+    tikla('[data-rol]', b => { rol = b.dataset.rol; ciz(); });
+  };
+  ciz();
+};
+
+// ---------- Ana ekran: "Sizi bekleyenler" ----------
+const anaSayfa4 = SAYFA.ana;
+SAYFA.ana = async () => {
+  await anaSayfa4();
+  const l = await api('talepler'), r = ben.rol;
+  const kural = r === 'birim' ? [t => t.durum === 'iade', 'Düzeltme bekliyor']
+    : r === 'teknik' ? [t => t.sartname_durum === 'hazirlaniyor', 'Şartname yazmanız gerekiyor']
+    : [t => ['gonderildi', 'onay', 'kabul'].includes(t.durum) || (t.durum === 'sartname' && t.sartname_durum === 'incelemede'), null];
+  const ne = t => kural[1] || ({ gonderildi: 'Değerlendirilmeli', onay: 'Onay belgesi / sipariş', kabul: 'Muayene kabul ve kapanış', sartname: 'Şartname incelemesi' })[t.durum];
+  const bekleyen = l.filter(x => !x.birlesik && kural[0](x)).slice(0, 8);
+  $('#ana').insertAdjacentHTML('afterbegin', `<div class="kart sirada"><h2>Sizi bekleyenler</h2>${bekleyen.length ? `<ul>${bekleyen.map(t => `<li><a href="#talep/${t.id}">${t.yil}/${t.id} · ${e(t.konu)}</a> — ${e(ne(t))}</li>`).join('')}</ul>` : '<p>Şu an sizden bir işlem beklenmiyor.</p>'}<button class="ikincil" data-git="yardim">Adım adım yardım</button></div>`);
+  tikla('[data-git="yardim"]', () => git('yardim'));
 };
 
 // ---------- Ana ekran: sonuç bildirimi hatırlatması ----------
