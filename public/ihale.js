@@ -53,6 +53,7 @@ function dosyaMaddeleri(t, d) {
   const ekap = M('ekap', 'EKAP kayıt numarası', 'Zorunlu', 'Alım EKAP’a kaydedilir; numara “Resmi sistem bilgileri”ne yazılır.', { oto: !!t.ekap_no });
   const yasak = M('yasak', 'Yasaklılık teyidi', 'Zorunlu', 'Seçilen firmanın Kurum yasaklılar listesinde olmadığı teyit edilir (22/d alımlarında).', { belge: 'yasak', oto: !!sec?.yasak_teyit });
   const davet = M('davet', 'Teklif isteme / davet yazısı', 'İsteğe bağlı', 'Duyuru veya davet yapılırsa teklif süresi en az 24 saat olmalıdır (Tebliğ md. 6).', { belge: 'davet' });
+  const siparis = M('siparis', 'Sipariş yazısı', 'Zorunlu', 'Seçilen firmaya gönderilir; firma bilgileri otomatik dolar.', { belge: 'siparis' });
   const soz = M('sozlesme', 'Sözleşme veya sipariş yazısı', 'Duruma bağlı', 'Teslimi veya yapımı belli bir süre gerektiren alımlarda zorunlu; tek seferlik teslimde gerekmez (Tebliğ md. 4/5).', { belge: 'sozlesme', yukle: 'sozlesme', oto: ek('sozlesme') });
   const muayene = M('muayene', 'Muayene ve kabul tutanağı', 'Zorunlu', 'Teslim alınan mal / hizmet için komisyon tutanağı.', { belge: 'muayene', yukle: 'muayene', oto: ek('muayene') });
   const fatura = M('fatura', 'Fatura', 'Zorunlu', 'Faturayı yükleyin.', { yukle: 'fatura', oto: ek('fatura') });
@@ -61,8 +62,8 @@ function dosyaMaddeleri(t, d) {
   const sonuc = M('sonuc', 'Alım sonucunun Kuruma bildirimi', 'Zorunlu', 'Alımın yapıldığı ayı izleyen ayın en geç 10. gününe kadar (Tebliğ md. 4/9).', {});
   if (t.usul === 'dmo') return [luzum, onay, M('dmo', 'DMO sipariş numarası', 'Zorunlu', 'Numarayı “Resmi sistem bilgileri”ne yazın.', { oto: !!t.dmo_no }), muayene, fatura, tif, mys];
   if (t.usul === 'ihale') return [luzum, ...sart, M('idari', 'İdari şartname', 'Zorunlu', 'İhale dokümanının parçası.', {}), maliyet('Zorunlu'), onay, M('ilan', 'İlan', 'Zorunlu', 'İhale usulüne göre ilan edilir.', {}), M('komisyon', 'İhale komisyonu onayı', 'Zorunlu', 'Komisyon üyelerinin görevlendirilmesi.', {}), M('karar', 'İhale kararı ve onayı', 'Zorunlu', 'Komisyon kararı ve ihale yetkilisi onayı.', {}), M('teminat', 'Kesin teminat', 'Duruma bağlı', 'İhale dokümanında isteniyorsa.', {}), soz, muayene, fatura, tif, mys];
-  if (t.usul === '21f') return [luzum, ...sart, fiyat, maliyet('Zorunlu'), onay, ekap, davet, soz, muayene, fatura, tif, mys];
-  return [luzum, ...sart, fiyat, maliyet('İsteğe bağlı'), onay, ekap, davet, yasak, soz, muayene, fatura, tif, mys, sonuc];
+  if (t.usul === '21f') return [luzum, ...sart, fiyat, maliyet('Zorunlu'), onay, ekap, davet, siparis, soz, muayene, fatura, tif, mys];
+  return [luzum, ...sart, fiyat, maliyet('İsteğe bağlı'), onay, ekap, davet, yasak, siparis, soz, muayene, fatura, tif, mys, sonuc];
 }
 
 const talepSayfasi3 = SAYFA.talep;
@@ -73,15 +74,184 @@ SAYFA.talep = async id => {
   if (t.birlesik) return;
   $('#ana').insertAdjacentHTML('beforeend', '<div class="kart" id="dkart"></div>');
   const ciz = () => {
-    const l = dosyaMaddeleri(t, d), tamam = x => !!(x.oto || elle[x.id]);
-    $('#dkart').innerHTML = `<h2>İhale dosyası kontrol listesi — ${USUL[t.usul]}</h2><p><b>${l.filter(tamam).length} / ${l.length}</b> madde tamam. Sistemde bulunan maddeler otomatik işaretlenir; imzalı belgeyi yüklediğinizde de işaretlenir.</p>
+    const l = dosyaMaddeleri(t, d), tamam = x => !!(x.oto || elle[x.id]), sf = (d.teklifler || []).find(x => x.id === t.secilen), eksikF = sf ? ['adres', 'vergi', 'yetkili'].filter(k => !sf[k]) : [];
+    const firmaUyari = eksikF.length ? `<div class="uyari">${e(sf.unvan)} için firma bilgisi eksik (${eksikF.map(k => ({ adres: 'adres', vergi: 'vergi dairesi/no', yetkili: 'yetkili' }[k])).join(', ')}). <a href="#firmalar">Firmalar</a> sayfasından tamamlayın; sipariş, sözleşme ve tutanaklara otomatik yazılır.</div>` : '';
+    $('#dkart').innerHTML = `<h2>İhale dosyası kontrol listesi — ${USUL[t.usul]}</h2>${firmaUyari}<p><button class="ikincil" data-ekapozet="1">EKAP giriş özeti</button><button class="ikincil" data-paket="1">Evrak paketini yazdır</button><button class="ikincil" data-ekappaket="1">EKAP paketi (ZIP)</button></p><p><b>${l.filter(tamam).length} / ${l.length}</b> madde tamam. Sistemde bulunan maddeler otomatik işaretlenir; imzalı belgeyi yüklediğinizde de işaretlenir.</p>
     ${tablo(['', 'Evrak', 'Durum', ''], l.map(x => `<tr><td><input type="checkbox" data-dm="${x.id}" ${tamam(x) ? 'checked' : ''} ${x.oto ? 'disabled' : ''} aria-label="${e(x.ad)}"></td><td><b>${e(x.ad)}</b><br><small>${e(x.z)} · ${e(x.not)}</small></td><td>${x.oto ? '<span class="etiket yesil">Sistemde var</span>' : elle[x.id] ? '<span class="etiket yesil">İşaretlendi</span>' : x.z === 'Zorunlu' ? '<span class="etiket sari">Eksik</span>' : '<span class="etiket">—</span>'}</td><td>${x.belge ? `<button class="ikincil" data-dt="${x.belge}">Taslak</button>` : ''}${x.yukle ? `<button class="ikincil" data-dy="${x.yukle}">Yükle</button>` : ''}</td></tr>`))}
     ${t.usul === 'ihale' ? '<small>İhale usulünde süreç EKAP üzerinden yürür; bu liste yalnız evrak takibi içindir.</small>' : ''}`;
     $$('[data-dm]').forEach(c => c.onchange = dene(async () => { await api(`talepler/${id}/dosya`, { madde: c.dataset.dm, yapildi: c.checked }); if (c.checked) elle[c.dataset.dm] = 1; else delete elle[c.dataset.dm]; ciz(); }));
+    tikla('[data-ekapozet]', () => git('ekapozet/' + id));
+    tikla('[data-paket]', () => git('paket/' + id));
+    tikla('[data-ekappaket]', () => git('ekappaket/' + id));
     tikla('[data-dt]', b => belge(b.dataset.dt, d));
     tikla('[data-dy]', b => { const f = $('#ekf')?.elements.tur; if (f) { f.value = b.dataset.dy; f.onchange?.(); $('#ekf').scrollIntoView(); } });
   };
   ciz();
+};
+
+// ---------- Sözleşmeleri Excel / CSV'den toplu yükleme ----------
+const TOPLU_BASLIK = ['Firma', 'Sözleşme konusu', 'Birim', 'Başlangıç (GG.AA.YYYY)', 'Bitiş (GG.AA.YYYY)', 'Bedel (KDV hariç)', 'Bedel dönemi (yıllık/aylık/toplam)', 'Sözleşme no', 'EKAP no', 'Kapsam (cihazlar)', 'Not'];
+const TOPLU_ALAN = ['firma', 'konu', 'birim', 'baslangic', 'bitis', 'bedel', 'bedel_donem', 'sozlesme_no', 'ekap_no', 'kapsam', 'notu'];
+function ayristir(metin) {
+  const ilk = metin.split('\n', 1)[0], ayrac = ilk.includes('\t') ? '\t' : (ilk.split(';').length >= ilk.split(',').length ? ';' : ',');
+  const satirlar = []; let satir = [], alan = '', tirnak = false;
+  for (let i = 0; i < metin.length; i++) {
+    const c = metin[i];
+    if (tirnak) { if (c === '"') { if (metin[i + 1] === '"') { alan += '"'; i++; } else tirnak = false; } else alan += c; }
+    else if (c === '"') tirnak = true;
+    else if (c === ayrac) { satir.push(alan); alan = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && metin[i + 1] === '\n') i++; satir.push(alan); alan = ''; if (satir.some(x => x.trim())) satirlar.push(satir); satir = []; }
+    else alan += c;
+  }
+  satir.push(alan); if (satir.some(x => x.trim())) satirlar.push(satir);
+  if (satirlar[0] && /firma/i.test(satirlar[0][0]) && /konu/i.test(satirlar[0][1] || '')) satirlar.shift();
+  return satirlar.map(r => Object.fromEntries(TOPLU_ALAN.map((a, i) => [a, (r[i] || '').trim()])));
+}
+const sozlesmelerSayfasi2 = SAYFA.sozlesmeler;
+SAYFA.sozlesmeler = async () => {
+  await sozlesmelerSayfasi2();
+  $('#ana').insertAdjacentHTML('beforeend', `<details class="kart" id="tp"><summary>Excel / CSV'den toplu yükle</summary><p>Excel'de sütunları şu sırayla düzenleyin: <small>${TOPLU_BASLIK.map(e).join(' · ')}</small>. Sonra tabloyu kopyalayıp aşağıya yapıştırın ya da Excel'de <b>Farklı kaydet → CSV UTF-8</b> yapıp dosyayı seçin. Listede olmayan firmalar otomatik eklenir; aynı firma, konu ve başlangıç tarihli kayıtlar atlanır.</p><button class="ikincil" id="tsab">Boş Excel şablonu indir (CSV)</button><label>Excel'den yapıştır<textarea id="tmetin" rows="6"></textarea></label><label>veya CSV dosyası<input type="file" id="tdosyac" accept=".csv,.txt"></label><button id="tonizle">Önizle</button><div id="tsonuc"></div></details>`);
+  tikla('#tsab', () => csv('sozlesme-sablon', [TOPLU_BASLIK, ['Örnek Bilişim Ltd. Şti.', 'Switch bakım sözleşmesi', 'Bilgi İşlem Daire Başkanlığı', '01.01.2026', '31.12.2026', '120000,00', 'yıllık', 'SOZ-2026/1', '', '48 adet switch', '']]));
+  $('#tdosyac').onchange = dene(async () => { const f = $('#tdosyac').files[0]; if (f) $('#tmetin').value = new TextDecoder('utf-8').decode(await f.arrayBuffer()).replace(/^﻿/, ''); });
+  const gonder = async onay => {
+    const satirlar = ayristir($('#tmetin').value); if (!satirlar.length) throw new Error('Önce satırları yapıştırın veya dosya seçin');
+    const r = await api('sozlesmeler/toplu', { satirlar, onay });
+    $('#tsonuc').innerHTML = `<p><b>${r.hazir}</b> sözleşme ${r.kaydedildi ? 'kaydedildi' : 'yüklenmeye hazır'}${r.atlanan.length ? ` · zaten kayıtlı olduğu için atlanan satır: ${r.atlanan.join(', ')}` : ''}${r.yeniFirma.length ? `<br>Yeni eklenecek firmalar: ${r.yeniFirma.map(e).join('; ')}` : ''}</p>${r.hatalar.length ? `<div class="uyari">Hatalı satırlar düzeltilmeden yükleme yapılmaz:<ul>${r.hatalar.map(h => `<li>Satır ${h.satir}: ${e(h.mesaj)}</li>`).join('')}</ul></div>` : ''}${!r.kaydedildi && !r.hatalar.length && r.hazir ? '<button id="tyukle">İçe aktar</button>' : ''}`;
+    tikla('#tyukle', async () => { await gonder(true); });
+    if (r.kaydedildi) { bildir('Sözleşmeler yüklendi'); setTimeout(() => SAYFA.sozlesmeler(), 800); }
+  };
+  tikla('#tonizle', () => gonder(false));
+};
+
+// ---------- EKAP giriş özeti ----------
+SAYFA.ekapozet = async id => {
+  const [d, firmalar] = await Promise.all([api('talepler/' + id), api('firmalar')]), t = d.talep;
+  const sec = (d.teklifler || []).find(x => x.id === t.secilen), f = firmalar.find(x => sec && x.id === sec.firma);
+  const kopya = (ad, deger) => `<tr><td>${e(ad)}</td><td>${e(deger) || '<small>—</small>'}</td><td>${deger ? `<button class="ikincil" data-kp="${e(deger)}">Kopyala</button>` : ''}</td></tr>`;
+  const tl = k => (k / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
+  $('#ana').innerHTML = `<h1>EKAP giriş özeti</h1><div class="uyari">EKAP'a kayıt elle yapılır. Bu sayfa girilecek bilgileri hazır gösterir; EKAP'ın verdiği kayıt numarasını talepteki “Resmi sistem bilgileri”ne yazmayı unutmayın.</div>
+  <div class="kart"><h2>${t.yil}/${t.id} · ${e(t.konu)}</h2>${tablo(['Alan', 'Değer', ''], [kopya('İşin adı', t.konu), kopya('Alım usulü', USUL[t.usul]), kopya('Birim', t.birim), kopya('Gerekçe', t.gerekce), kopya('Yaklaşık maliyet (KDV hariç, ₺)', d.yaklasik ? tl(d.yaklasik) : ''), kopya('Seçilen firma', sec?.unvan || ''), kopya('Firma vergi dairesi / no', f?.vergi || ''), kopya('Sözleşme bedeli (KDV hariç, ₺)', sec ? tl(sec.net) : ''), kopya('Sözleşme bedeli (KDV dahil, ₺)', sec ? tl(sec.toplam) : ''), kopya('Yasaklılık teyit tarihi', sec?.yasak_teyit ? gun(sec.yasak_teyit) : ''), kopya('EKAP kayıt no', t.ekap_no)])}</div>
+  <div class="kart"><h2>Kalemler</h2>${tablo(['Sıra', 'Malzeme / hizmet', 'Miktar', 'Ölçü', 'Birim fiyat (₺, KDV hariç)', 'KDV %', ''], d.kalemler.map((k, i) => { const fy = sec?.fiyatlar?.[k.id]; return `<tr><td>${i + 1}</td><td>${e(k.ad)}</td><td>${num(k.miktar)}</td><td>${e(k.birim)}</td><td class="s">${fy ? tl(fy.birim_fiyat) : '—'}</td><td>${fy ? fy.kdv : ''}</td><td><button class="ikincil" data-kp="${e(k.ad)}">Adı kopyala</button></td></tr>`; }))}<button class="ikincil" id="ekap-geri">← Talebe dön</button></div>`;
+  tikla('[data-kp]', async b => { try { await navigator.clipboard.writeText(b.dataset.kp); bildir('Kopyalandı'); } catch { bildir('Kopyalanamadı; metni elle seçin'); } });
+  tikla('#ekap-geri', () => git('talep/' + id));
+};
+
+// ---------- EKAP paketi: yüklenmiş imzalı belgeleri tek ZIP yapar ----------
+const CRC = (() => { const t = new Uint32Array(256); for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; } return t; })();
+const crc32 = u8 => { let c = 0xFFFFFFFF; for (const b of u8) c = CRC[(c ^ b) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zipYap(dosyalar) {
+  const enc = new TextEncoder(), parca = [], merkez = []; let ofs = 0;
+  for (const f of dosyalar) {
+    const ad = enc.encode(f.ad), crc = crc32(f.veri), n = f.veri.length, lh = new DataView(new ArrayBuffer(30)), ch = new DataView(new ArrayBuffer(46));
+    lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(14 - 2, 0x21, true); lh.setUint32(14, crc, true); lh.setUint32(18, n, true); lh.setUint32(22, n, true); lh.setUint16(26, ad.length, true);
+    ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(14, 0x21, true); ch.setUint32(16, crc, true); ch.setUint32(20, n, true); ch.setUint32(24, n, true); ch.setUint16(28, ad.length, true); ch.setUint32(42, ofs, true);
+    parca.push(new Uint8Array(lh.buffer), ad, f.veri); merkez.push(new Uint8Array(ch.buffer), ad); ofs += 30 + ad.length + n;
+  }
+  const mb = merkez.reduce((a, x) => a + x.length, 0), son = new DataView(new ArrayBuffer(22));
+  son.setUint32(0, 0x06054b50, true); son.setUint16(8, dosyalar.length, true); son.setUint16(10, dosyalar.length, true); son.setUint32(12, mb, true); son.setUint32(16, ofs, true);
+  return new Blob([...parca, ...merkez, new Uint8Array(son.buffer)], { type: 'application/zip' });
+}
+const dosyaAdi = s => String(s).replace(/[\\/:*?"<>|\r\n]/g, '_').slice(0, 100);
+
+SAYFA.ekappaket = async id => {
+  const [d, firmalar] = await Promise.all([api('talepler/' + id), api('firmalar')]), t = d.talep;
+  const sec = (d.teklifler || []).find(x => x.id === t.secilen), f = firmalar.find(x => sec && x.id === sec.firma);
+  const gruplar = [['luzum', 'İhtiyaç (lüzum) onayı'], ['onay', 'Onay belgesi (imzalı)'], ['fiyat', 'Piyasa fiyat araştırması belgeleri'], ['teklif', 'Firma teklifleri'], ...(t.sartname_durum !== 'yok' ? [['sartname', 'Teknik şartname']] : []), ['sozlesme', 'Sözleşme / sipariş']];
+  const var_ = tur => d.ekler.filter(x => x.tur === tur);
+  const tl = k => (k / 100).toLocaleString('tr-TR', { minimumFractionDigits: 2, maximumFractionDigits: 2, useGrouping: false });
+  const bilgi = [`TALEP: ${t.yil}/${t.id}`, `İşin adı: ${t.konu}`, `Alım usulü: ${USUL[t.usul]}`, `Birim: ${t.birim}`, `Yaklaşık maliyet (KDV hariç): ${d.yaklasik ? tl(d.yaklasik) : '-'}`, `Seçilen firma: ${sec?.unvan || '-'}`, `Vergi dairesi / no: ${f?.vergi || '-'}`, `Bedel (KDV hariç): ${sec ? tl(sec.net) : '-'}`, `Bedel (KDV dahil): ${sec ? tl(sec.toplam) : '-'}`, `Yasaklılık teyit tarihi: ${sec?.yasak_teyit || '-'}`, '', 'KALEMLER', ...d.kalemler.map((k, i) => { const fy = sec?.fiyatlar?.[k.id]; return `${i + 1}. ${k.ad} | ${k.miktar} ${k.birim} | birim fiyat: ${fy ? tl(fy.birim_fiyat) : '-'} | KDV %${fy ? fy.kdv : '-'}`; })].join('\r\n');
+  $('#ana').innerHTML = `<h1>EKAP paketi · ${t.yil}/${t.id}</h1><div class="uyari">EKAP'a yükleme elle yapılır. Burada imzalı belgelerinizin eksiksiz olup olmadığına bakar, hepsini tek ZIP dosyası olarak indirirsiniz. Hangi belgelerin istendiğini EKAP ekranında ayrıca kontrol edin. Sistemde üretilen taslakları önce yazdırıp imzalayın, taranmış PDF'ini “Dosya ekleri”nden ilgili türle yükleyin.</div>
+  <div class="kart">${tablo(['Belge', 'Durum', 'Dosyalar'], gruplar.map(([k, ad]) => { const l = var_(k); return `<tr><td>${e(ad)}</td><td>${l.length ? `<span class="etiket yesil">${l.length} dosya</span>` : '<span class="etiket sari">Yüklenmemiş</span>'}</td><td><small>${l.map(x => e(x.ad)).join('<br>')}</small></td></tr>`; }))}
+  <button id="pkzip">EKAP paketini indir (ZIP)</button><button class="ikincil" id="pkdoldur">Taslakları yazdır</button><button class="ikincil" id="pkozet">EKAP giriş özeti</button><button class="ikincil" id="pkgeri2">← Talebe dön</button></div>`;
+  tikla('#pkzip', async () => {
+    const liste = [{ ad: '00-EKAP-giris-bilgileri.txt', veri: new TextEncoder().encode('﻿' + bilgi) }];
+    let sira = 0;
+    for (const [k, ad] of gruplar) for (const x of var_(k)) {
+      const r = await fetch('/api/ek/' + x.id); if (!r.ok) throw new Error(x.ad + ' indirilemedi');
+      liste.push({ ad: `${String(++sira).padStart(2, '0')}-${dosyaAdi(ad)}-${dosyaAdi(x.ad)}`, veri: new Uint8Array(await r.arrayBuffer()) });
+    }
+    if (liste.length === 1) throw new Error('Pakete girecek yüklenmiş belge yok. Önce imzalı belgeleri yükleyin.');
+    const a = document.createElement('a'); a.href = URL.createObjectURL(zipYap(liste)); a.download = `EKAP-paketi-${t.yil}-${t.id}.zip`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    bildir(`${liste.length - 1} belge pakete eklendi`);
+  });
+  tikla('#pkdoldur', () => git('paket/' + id)); tikla('#pkozet', () => git('ekapozet/' + id)); tikla('#pkgeri2', () => git('talep/' + id));
+};
+
+// ---------- Yönetim ----------
+SAYFA.yonetim = () => {
+  const K = [['firmalar', 'Firmalar', 'Firma bilgileri, IBAN, vergi no'], ['kullanicilar', 'Kullanıcılar', 'Birim ve teknik personel hesapları'], ['rapor', 'Rapor', 'Birim, firma ve yıl bazında alımlar, %10 takibi'], ['fiyatlar', 'Fiyat geçmişi', 'Daha önce alınan ürünlerin fiyatları'], ['sablonlar', 'Şartname şablonları', 'Hazır şartname metinleri'], ['ayarlar', 'Ayarlar', 'Kurum adı, 22/d limiti, ödenek'], ['parola', 'Parolam', 'Parolamı değiştir']];
+  $('#ana').innerHTML = `<h1>Yönetim</h1><div class="izgara">${K.map(([k, ad, ac]) => `<div class="kart"><h2>${ad}</h2><p>${ac}</p><button data-git="${k}">Aç</button></div>`).join('')}</div>`;
+  tikla('[data-git]', b => git(b.dataset.git));
+};
+
+// ---------- Talep sayfası: sıradaki adım + sekmeler ----------
+function siradaki(t, d) {
+  const tk = d.teklifler || [], sec = tk.find(x => x.id === t.secilen);
+  if (ben.rol === 'teknik') return t.sartname_durum === 'hazirlaniyor' ? ['Teknik şartnameyi yazıp incelemeye gönderin.', 'ozet'] : t.sartname_durum === 'incelemede' ? ['Şartname incelemede. Satın alma onayını bekleyin.', 'ozet'] : null;
+  if (ben.rol !== 'satinalma' || t.birlesik) return null;
+  switch (t.durum) {
+    case 'gonderildi': return ['Talebi inceleyin: değerlendirmeye alın, iade edin ya da reddedin.', 'ozet'];
+    case 'degerlendirme': return ['Teknik şartname gerekiyorsa ilgili personele atayın; gerekmiyorsa teklif toplamaya geçin.', 'ozet'];
+    case 'sartname': return t.sartname_durum === 'incelemede' ? ['Şartname incelemeye gönderildi. Okuyup onaylayın ya da düzeltme için geri gönderin.', 'ozet'] : ['Teknik personelin şartnameyi hazırlamasını bekleyin.', 'ozet'];
+    case 'teklif': return tk.length ? [`${tk.length} teklif girildi. Diğer teklifleri girin ya da karşılaştırıp onaya geçin.`, 'teklif'] : ['Firmalara teklif formunu gönderin (Özet sekmesinde “Boş teklif formu”), gelen teklifleri Teklifler sekmesinden girin.', 'teklif'];
+    case 'onay': return sec ? ['Onay belgesini imzalatıp Evrak sekmesinden yükleyin, EKAP kayıt numarasını girin ve siparişe geçin.', 'evrak'] : ['Teklifleri karşılaştırıp firmayı seçin ve yasaklılık teyit tarihini girin.', 'teklif'];
+    case 'siparis': return ['Sipariş yazısını firmaya gönderin. Mal teslim alınınca muayene kabule geçin.', 'evrak'];
+    case 'kabul': return ['Muayene tutanağını ve faturayı yükleyin, TKYS / MYS numaralarını girip talebi tamamlayın.', 'evrak'];
+    case 'tamamlandi': return [t.usul === '22d' ? 'Alım tamamlandı. Sonucu ayın 10’una kadar Kuruma bildirin ve evrakları arşivleyin.' : 'Alım tamamlandı.', 'evrak'];
+  }
+  return null;
+}
+const SEKME = { ozet: 'Özet', teklif: 'Teklifler', evrak: 'Evrak', gecmis: 'Geçmiş' };
+let sonTalep = null, sonSekme = 'ozet';
+const talepSayfasi4 = SAYFA.talep;
+SAYFA.talep = async id => {
+  await talepSayfasi4(id);
+  if (ben.rol !== 'satinalma') {
+    const d = await api('talepler/' + id), s = siradaki(d.talep, d);
+    if (s) $('#ana').querySelector('h1')?.insertAdjacentHTML('afterend', `<div class="kart sirada"><b>Sıradaki adım:</b> ${e(s[0])}</div>`);
+    return;
+  }
+  const d = await api('talepler/' + id), t = d.talep, ana = $('#ana'), h1 = ana.querySelector('h1');
+  if (!h1 || t.birlesik) return;
+  if (sonTalep !== id) { sonTalep = id; sonSekme = 'ozet'; }
+  const sekmeOf = el => {
+    if (['te'].includes(el.id)) return 'teklif';
+    if (['rf', 'ekf', 'gf', 'dkart'].includes(el.id)) return 'evrak';
+    const b = el.querySelector('h2')?.textContent || '';
+    if (/Teklif karşılaştırma|geçmiş alım/i.test(b)) return 'teklif';
+    if (/İşlem geçmişi/.test(b)) return 'gecmis';
+    if (/Resmi belge taslakları/.test(b)) return 'evrak';
+    return 'ozet';
+  };
+  const parcalar = [...ana.children].filter(c => c !== h1 && !c.classList.contains('uyari'));
+  parcalar.forEach(c => c.dataset.sekme = sekmeOf(c));
+  const s = siradaki(t, d);
+  h1.insertAdjacentHTML('afterend', `${s ? `<div class="kart sirada"><b>Sıradaki adım:</b> ${e(s[0])}${s[1] !== 'ozet' ? ` <button class="ikincil" data-sek="${s[1]}">${SEKME[s[1]]} sekmesine git →</button>` : ''}</div>` : ''}<div class="sekmeler">${Object.entries(SEKME).map(([k, v]) => `<button data-sek="${k}">${v}</button>`).join('')}</div>`);
+  const goster = k => { sonSekme = k; parcalar.forEach(c => c.hidden = c.dataset.sekme !== k); $$('.sekmeler [data-sek]').forEach(b => b.classList.toggle('aktif', b.dataset.sek === k)); };
+  tikla('[data-sek]', b => { goster(b.dataset.sek); window.scrollTo(0, 0); });
+  goster(sonSekme);
+};
+
+// ---------- Ana ekran: sonuç bildirimi hatırlatması ----------
+const anaSayfa3 = SAYFA.ana;
+SAYFA.ana = async () => {
+  await anaSayfa3();
+  if (ben.rol !== 'satinalma') return;
+  const bugun_ = new Date(), gunNo = bugun_.getDate();
+  if (gunNo > 10) return;
+  const oncekiAy = new Date(bugun_.getFullYear(), bugun_.getMonth() - 1, 1), l = (await api('talepler')).filter(t => t.usul === '22d' && ['siparis', 'kabul', 'tamamlandi'].includes(t.durum) && t.durum_tarih && new Date(t.durum_tarih).getFullYear() === oncekiAy.getFullYear() && new Date(t.durum_tarih).getMonth() === oncekiAy.getMonth());
+  if (l.length) $('#ana').insertAdjacentHTML('afterbegin', `<div class="kart sirada"><b>Hatırlatma:</b> Ayın 10’una ${10 - gunNo} gün kaldı. Geçen ay işlem gören ${l.length} doğrudan temin (22/d) alımının sonucunun Kuruma bildirildiğini kontrol edin.</div>`);
+};
+
+// ---------- Evrak paketi (seçilen belgeleri arka arkaya yazdır) ----------
+SAYFA.paket = async id => {
+  const d = await api('talepler/' + id), t = d.talep;
+  const PK = { luzum: 'İhtiyaç (lüzum) onayı', tutanak: 'Piyasa fiyat araştırması tutanağı', maliyet: 'Yaklaşık maliyet cetveli', onaybelgesi: 'Onay belgesi', sartname: 'Teknik şartname', davet: 'Teklif isteme (davet) yazısı', yasak: 'Yasaklılık teyit tutanağı', siparis: 'Sipariş yazısı', sozlesme: 'Sözleşme taslağı', muayene: 'Muayene ve kabul tutanağı' };
+  const varsayilan = ['luzum', 'tutanak', 'maliyet', 'onaybelgesi', ...(t.sartname ? ['sartname'] : []), 'yasak', 'siparis'];
+  $('#ana').innerHTML = `<div class="yazdirma"><h1>Evrak paketi · ${t.yil}/${t.id}</h1><div class="kart"><p>Yazdırılacak belgeleri seçin. Her belge ayrı sayfaya basılır. “Yazdır / PDF” ile tek PDF olarak kaydedebilirsiniz.</p>${Object.entries(PK).map(([k, v]) => `<label style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" data-pk="${k}" ${varsayilan.includes(k) ? 'checked' : ''} style="width:auto"> ${e(v)}</label>`).join('')}<button id="pkyaz">Yazdır / PDF</button><button class="ikincil" id="pkgeri">← Talebe dön</button></div></div><div id="pkicerik"></div>`;
+  const ciz = () => { $('#pkicerik').innerHTML = $$('[data-pk]:checked').map(c => belgeHtml(c.dataset.pk, d)).join(''); };
+  $$('[data-pk]').forEach(c => c.onchange = ciz); ciz();
+  tikla('#pkyaz', () => window.print()); tikla('#pkgeri', () => git('talep/' + id));
 };
 
 // ---------- Boş evrak şablonları (Belgeler sayfası) ----------
@@ -89,8 +259,9 @@ const belgelerSayfasi3 = SAYFA.belgeler;
 SAYFA.belgeler = async () => {
   await belgelerSayfasi3();
   if (ben.rol !== 'satinalma') return;
-  const S = { luzum: 'İhtiyaç (lüzum) onayı', tutanak: 'Piyasa fiyat araştırması tutanağı', maliyet: 'Yaklaşık maliyet cetveli', onaybelgesi: 'Onay belgesi', form: 'Fiyat teklif formu', davet: 'Teklif isteme (davet) yazısı', yasak: 'Yasaklılık teyit tutanağı', sozlesme: 'Sözleşme taslağı (4735 md. 7)', muayene: 'Muayene ve kabul tutanağı' };
-  $('#ana').insertAdjacentHTML('beforeend', `<div class="kart"><h2>Boş evrak şablonları</h2><p>Yazdırıp elle doldurabilir veya PDF olarak kaydedebilirsiniz. Bir talebe ait dolu taslaklar için talebin içindeki “İhale dosyası kontrol listesi” kartını kullanın. İmzalı hâlini ilgili talebe veya buraya yükleyin.</p>${Object.entries(S).map(([k, v]) => `<button class="ikincil" data-bos="${k}">${e(v)}</button>`).join('')}</div>`);
+  const S = { luzum: 'İhtiyaç (lüzum) onayı', tutanak: 'Piyasa fiyat araştırması tutanağı', maliyet: 'Yaklaşık maliyet cetveli', onaybelgesi: 'Onay belgesi', form: 'Fiyat teklif formu', davet: 'Teklif isteme (davet) yazısı', yasak: 'Yasaklılık teyit tutanağı', siparis: 'Sipariş yazısı', sozlesme: 'Sözleşme taslağı (4735 md. 7)', muayene: 'Muayene ve kabul tutanağı' };
+  $('#ana').insertAdjacentHTML('beforeend', `<div class="kart"><h2>Şartname şablonları</h2><p>Teknik şartnamelerde kullanılan hazır metinler.</p><button class="ikincil" data-git="sablonlar">Şablonları aç</button></div><div class="kart"><h2>Boş evrak şablonları</h2><p>Yazdırıp elle doldurabilir veya PDF olarak kaydedebilirsiniz. Bir talebe ait dolu taslaklar için talebin içindeki “İhale dosyası kontrol listesi” kartını kullanın. İmzalı hâlini ilgili talebe veya buraya yükleyin.</p>${Object.entries(S).map(([k, v]) => `<button class="ikincil" data-bos="${k}">${e(v)}</button>`).join('')}</div>`);
+  tikla('[data-git]', b => git(b.dataset.git));
   tikla('[data-bos]', b => belge(b.dataset.bos, { talep: { yil: '20..', id: '....', konu: '........................', gerekce: '', usul: '22d', birim: '', secilen: null, sartname: '', ekap_no: '', dmo_no: '' }, kalemler: [1, 2, 3].map(() => ({ ad: '........................', aciklama: '', miktar: '', birim: '' })), teklifler: [], yaklasik: 0 }));
 };
 

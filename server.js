@@ -40,7 +40,7 @@ CREATE TABLE IF NOT EXISTS sozlesme(id INTEGER PRIMARY KEY, firma INTEGER NOT NU
 CREATE TABLE IF NOT EXISTS ariza(id INTEGER PRIMARY KEY, sozlesme INTEGER NOT NULL REFERENCES sozlesme(id) ON DELETE CASCADE, bildirim TEXT NOT NULL, aciklama TEXT NOT NULL, mudahale TEXT NOT NULL DEFAULT '', yapilan TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS genel(id INTEGER PRIMARY KEY, sozlesme INTEGER REFERENCES sozlesme(id) ON DELETE CASCADE, ad TEXT NOT NULL, tur TEXT NOT NULL, aciklama TEXT NOT NULL DEFAULT '', veri BLOB NOT NULL, boyut INTEGER NOT NULL, yukleyen TEXT NOT NULL, zaman TEXT NOT NULL);
 `);
-for (const [tablo, sutun, tanim] of [['sozlesme', 'kontrol', "TEXT NOT NULL DEFAULT '{}'"], ['talep', 'dosya', "TEXT NOT NULL DEFAULT '{}'"]])
+for (const [tablo, sutun, tanim] of [['sozlesme', 'kontrol', "TEXT NOT NULL DEFAULT '{}'"], ['talep', 'dosya', "TEXT NOT NULL DEFAULT '{}'"], ['firma', 'iban', "TEXT NOT NULL DEFAULT ''"]])
   if (!db.prepare(`PRAGMA table_info(${tablo})`).all().some(c => c.name === sutun)) db.exec(`ALTER TABLE ${tablo} ADD COLUMN ${sutun} ${tanim}`);
 if (!db.prepare('SELECT 1 FROM sablon').get()) {
   const ortak = '\n- Ürün yeni ve kullanılmamış olacaktır.\n- Garanti süresi en az ____ yıl olacaktır.\n- Teslim süresi en fazla ____ gün olacaktır.';
@@ -123,7 +123,7 @@ function hesapla(kalemler, teklifler) {
 
 const kalemleri = id => all('SELECT * FROM kalem WHERE talep=? ORDER BY id', id);
 function teklifleri(id) {
-  return all('SELECT t.*, f.unvan FROM teklif t JOIN firma f ON f.id=t.firma WHERE talep=? ORDER BY t.id', id)
+  return all('SELECT t.*, f.unvan, f.yetkili, f.telefon, f.eposta, f.adres, f.vergi, f.iban FROM teklif t JOIN firma f ON f.id=t.firma WHERE talep=? ORDER BY t.id', id)
     .map(t => ({ ...t, fiyatlar: Object.fromEntries(all('SELECT * FROM fiyat WHERE teklif=?', t.id).map(f => [f.kalem, f])) }));
 }
 const log = (talep, u, ne, ic = 0) => run('INSERT INTO gecmis(talep,kim,ne,ic,zaman) VALUES(?,?,?,?,?)', talep, u.ad, ne, ic, simdi());
@@ -301,9 +301,10 @@ rota('POST', '/api/talepler/(\\d+)/sec', SA, (u, b, id) => tx(() => {
 
 rota('GET', '/api/firmalar', SA, () => all('SELECT * FROM firma ORDER BY unvan'));
 rota('POST', '/api/firmalar', SA, (u, b) => {
-  const v = [metin(b.unvan, 'Unvan'), ...['yetkili', 'telefon', 'eposta', 'adres', 'vergi'].map(a => metin(b[a], a, 300, false))];
-  if (b.id) run('UPDATE firma SET unvan=?,yetkili=?,telefon=?,eposta=?,adres=?,vergi=? WHERE id=?', ...v, Number(b.id));
-  else run('INSERT INTO firma(unvan,yetkili,telefon,eposta,adres,vergi) VALUES(?,?,?,?,?,?)', ...v);
+  const v = [metin(b.unvan, 'Unvan'), ...['yetkili', 'telefon', 'eposta', 'adres', 'vergi'].map(a => metin(b[a], a, 300, false)), metin(String(b.iban || '').replace(/\s+/g, '').toUpperCase(), 'IBAN', 34, false)];
+  kontrol(!v[6] || /^[A-Z]{2}\d{2}[A-Z0-9]{10,30}$/.test(v[6]), 'IBAN geçersiz');
+  if (b.id) run('UPDATE firma SET unvan=?,yetkili=?,telefon=?,eposta=?,adres=?,vergi=?,iban=? WHERE id=?', ...v, Number(b.id));
+  else run('INSERT INTO firma(unvan,yetkili,telefon,eposta,adres,vergi,iban) VALUES(?,?,?,?,?,?,?)', ...v);
 });
 rota('GET', '/api/kullanicilar', SA, () => all('SELECT id,kadi,ad,rol,birim,aktif,eposta FROM kullanici ORDER BY ad'));
 rota('POST', '/api/kullanicilar', SA, (u, b) => { kullaniciEkle({ ...b, degistirmeli: 1 }); });
@@ -429,6 +430,36 @@ rota('POST', '/api/sozlesmeler', SA, (u, b) => tx(() => {
   }
   return { id: Number(run('INSERT INTO sozlesme(firma,konu,kapsam,birim,baslangic,bitis,bedel,bedel_donem,sozlesme_no,ekap_no,notu) VALUES(?,?,?,?,?,?,?,?,?,?,?)', ...v).lastInsertRowid) };
 }));
+// Toplu sözleşme yükleme (Excel/CSV'den). onay=false: yalnız denetler; onay=true: hata yoksa kaydeder.
+const trTarih = v => { v = String(v ?? '').trim(); const m = /^(\d{1,2})[./](\d{1,2})[./](\d{4})$/.exec(v); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : v.slice(0, 10); };
+const trSayi = v => { v = String(v ?? '').replace(/[₺\sTLtl]/g, ''); if (v === '') return 0; return Number(v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v); };
+const DONEM_ESLE = v => { v = sade(v || ''); return v.startsWith('ay') ? 'aylik' : v.startsWith('toplam') || v.startsWith('tum') ? 'toplam' : 'yillik'; };
+rota('POST', '/api/sozlesmeler/toplu', SA, (u, b) => {
+  const girdi = Array.isArray(b.satirlar) ? b.satirlar : [];
+  kontrol(girdi.length > 0 && girdi.length <= 500, 'En az 1, en çok 500 satır yüklenebilir');
+  const hatalar = [], hazir = [], yeniFirma = new Set(), atlanan = [];
+  girdi.forEach((r, i) => {
+    try {
+      const unvan = metin(r.firma, 'Firma', 200), baslangic = tarihAl(trTarih(r.baslangic), 'Başlangıç tarihi'), bitis = tarihAl(trTarih(r.bitis), 'Bitiş tarihi');
+      kontrol(bitis >= baslangic, 'Bitiş tarihi başlangıçtan önce');
+      const bedel = Math.round(sayi(trSayi(r.bedel), 'Bedel', 0, 1e12) * 100);
+      const v = { unvan, konu: metin(r.konu, 'Konu', 200), birim: metin(r.birim, 'Birim', 150), baslangic, bitis, bedel, donem: DONEM_ESLE(r.bedel_donem), no: metin(r.sozlesme_no, 'Sözleşme no', 60, false), ekap: metin(r.ekap_no, 'EKAP no', 60, false), kapsam: metin(r.kapsam, 'Kapsam', 3000, false), notu: metin(r.notu, 'Not', 1000, false) };
+      const f = get('SELECT id FROM firma WHERE lower(unvan)=lower(?)', unvan);
+      if (f && get('SELECT 1 FROM sozlesme WHERE firma=? AND konu=? AND baslangic=?', f.id, v.konu, v.baslangic)) { atlanan.push(i + 1); return; }
+      if (!f) yeniFirma.add(unvan);
+      hazir.push(v);
+    } catch (x) { hatalar.push({ satir: i + 1, mesaj: x.message }); }
+  });
+  if (!b.onay || hatalar.length) return { hazir: hazir.length, atlanan, yeniFirma: [...yeniFirma], hatalar, kaydedildi: false };
+  tx(() => {
+    for (const v of hazir) {
+      let f = get('SELECT id FROM firma WHERE lower(unvan)=lower(?)', v.unvan);
+      if (!f) f = { id: Number(run('INSERT INTO firma(unvan,yetkili,telefon,eposta,adres,vergi) VALUES(?,?,?,?,?,?)', v.unvan, '', '', '', '', '').lastInsertRowid) };
+      run('INSERT INTO sozlesme(firma,konu,kapsam,birim,baslangic,bitis,bedel,bedel_donem,sozlesme_no,ekap_no,notu) VALUES(?,?,?,?,?,?,?,?,?,?,?)', f.id, v.konu, v.kapsam, v.birim, v.baslangic, v.bitis, v.bedel, v.donem, v.no, v.ekap, v.notu);
+    }
+  });
+  return { hazir: hazir.length, atlanan, yeniFirma: [...yeniFirma], hatalar, kaydedildi: true };
+});
 rota('GET', '/api/sozlesmeler/(\\d+)', SA, (u, b, id) => {
   const s = sozlesmeAl(id);
   return { sozlesme: { ...s, yillik: yillikGider(s) }, arizalar: all('SELECT * FROM ariza WHERE sozlesme=? ORDER BY bildirim DESC, id DESC', id), ekler: all('SELECT id,ad,tur,aciklama,boyut,yukleyen,zaman FROM genel WHERE sozlesme=? ORDER BY id DESC', id) };

@@ -75,8 +75,6 @@ SAYFA.talep = async id => {
     ekle('<div class="kart"><button id="sgerek" class="ikincil">Şartname gerekmiyor</button></div>');
     tikla('#sgerek', async () => { if (confirm('Şartname aşaması kaldırılsın mı?')) { await api(`talepler/${id}/sartname`, { islem: 'gerekmiyor' }); await yenile('Şartname aşaması kaldırıldı'); } });
   }
-  ekle('<div class="kart"><h2>Resmi belge taslakları</h2><button class="ikincil" data-yeni="onaybelgesi">Onay belgesi</button><button class="ikincil" data-yeni="muayene">Muayene kabul tutanağı</button></div>');
-  tikla('[data-yeni]', b => belge(b.dataset.yeni, d));
   const adlar = new Set(d.kalemler.map(k => k.ad.toLocaleLowerCase('tr')));
   const eski = (await api('fiyatlar')).filter(f => f.talep !== t.id && adlar.has(f.ad.toLocaleLowerCase('tr'))).slice(0, 20);
   if (eski.length) ekle(`<div class="kart"><h2>Bu ürünlerin geçmiş alım fiyatları</h2>${fiyatTablosu(eski)}</div>`);

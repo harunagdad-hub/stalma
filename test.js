@@ -163,6 +163,22 @@ sunucu.listen(0, async () => {
     await hata(400, S, D + '/dosya', { madde: 'x y', yapildi: true }); await hata(403, B, D + '/dosya', { madde: 'luzum', yapildi: true });
     for (const tur of ['luzum', 'onay', 'fiyat', 'sozlesme', 'muayene']) await ok(S, D + '/ek', { ad: tur + '.pdf', tur, veri });
     await hata(403, B, D + '/ek', { ad: 'o.pdf', tur: 'onay', veri });
+    // Toplu sözleşme yükleme
+    const tp = [{ firma: 'Toplu Bilişim A.Ş.', konu: 'UPS bakımı', birim: 'Bilgi İşlem', baslangic: '01.02.2026', bitis: '31.01.2027', bedel: '1.234,56 ₺', bedel_donem: 'Aylık', sozlesme_no: 'T1' }, { firma: 'Toplu Bilişim A.Ş.', konu: 'Klima bakımı', birim: 'Bilgi İşlem', baslangic: '2026-03-01', bitis: '2026-12-31', bedel: '5000', bedel_donem: 'toplam' }];
+    await hata(403, B, 'sozlesmeler/toplu', { satirlar: tp }); await hata(400, S, 'sozlesmeler/toplu', { satirlar: [] });
+    let tr1 = (await ok(S, 'sozlesmeler/toplu', { satirlar: tp })).j; assert.equal(tr1.hazir, 2); assert.equal(tr1.kaydedildi, false); assert.deepEqual(tr1.yeniFirma, ['Toplu Bilişim A.Ş.']);
+    const once = (await ok(S, 'sozlesmeler')).j.length;
+    tr1 = (await ok(S, 'sozlesmeler/toplu', { satirlar: [...tp, { ...tp[0], konu: 'Hatalı', bitis: '01.01.2020' }], onay: true })).j; assert.equal(tr1.hatalar.length, 1); assert.equal(tr1.hatalar[0].satir, 3); assert.equal(tr1.kaydedildi, false);
+    assert.equal((await ok(S, 'sozlesmeler')).j.length, once);
+    tr1 = (await ok(S, 'sozlesmeler/toplu', { satirlar: tp, onay: true })).j; assert.equal(tr1.kaydedildi, true);
+    const yl = (await ok(S, 'sozlesmeler')).j; assert.equal(yl.length, once + 2);
+    const ups = yl.find(x => x.konu === 'UPS bakımı'); assert.equal(ups.bedel, 123456); assert.equal(ups.bedel_donem, 'aylik'); assert.equal(ups.baslangic, '2026-02-01');
+    tr1 = (await ok(S, 'sozlesmeler/toplu', { satirlar: tp, onay: true })).j; assert.deepEqual(tr1.atlanan, [1, 2]); assert.equal((await ok(S, 'sozlesmeler')).j.length, once + 2);
+    // Firma IBAN ve belgelere akan firma bilgileri
+    await hata(400, S, 'firmalar', { unvan: 'Hatalı IBAN Ltd', iban: 'TR12' });
+    await ok(S, 'firmalar', { id: f[0].id, unvan: f[0].unvan, adres: 'Cumhuriyet Mah. 1', vergi: 'Erzincan 1234567890', yetkili: 'Ali Veli', telefon: '0446', eposta: 'a@b.com', iban: 'tr33 0006 1005 1978 6457 8413 26' });
+    const ff = (await ok(S, 'firmalar')).j.find(x => x.id === f[0].id); assert.equal(ff.iban, 'TR330006100519786457841326');
+    const tk0 = (await ok(S, D)).j.teklifler[0]; assert.equal(tk0.vergi, 'Erzincan 1234567890'); assert.equal(tk0.iban, 'TR330006100519786457841326'); assert.equal(tk0.adres, 'Cumhuriyet Mah. 1');
     // Birleşik talep: aynı birimdeki birim kullanıcısı göremez
     await ok(S, 'kullanicilar', { ad: 'Bİ', kadi: 'bi', birim: 'Bilgi İşlem', rol: 'birim', parola: 'gecici1234' });
     const BI = (await ok('', 'giris', { kadi: 'bi', parola: 'gecici1234' })).c; await ok(BI, 'parola', { eski: 'gecici1234', yeni: 'yeniparola1' });
