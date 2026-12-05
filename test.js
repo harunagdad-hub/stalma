@@ -179,6 +179,9 @@ sunucu.listen(0, async () => {
     await ok(S, 'firmalar', { id: f[0].id, unvan: f[0].unvan, adres: 'Cumhuriyet Mah. 1', vergi: 'Erzincan 1234567890', yetkili: 'Ali Veli', telefon: '0446', eposta: 'a@b.com', iban: 'tr33 0006 1005 1978 6457 8413 26' });
     const ff = (await ok(S, 'firmalar')).j.find(x => x.id === f[0].id); assert.equal(ff.iban, 'TR330006100519786457841326');
     const tk0 = (await ok(S, D)).j.teklifler[0]; assert.equal(tk0.vergi, 'Erzincan 1234567890'); assert.equal(tk0.iban, 'TR330006100519786457841326'); assert.equal(tk0.adres, 'Cumhuriyet Mah. 1');
+    // İşlem kayıtları
+    const dn = (await ok(S, 'denetim')).j; assert(dn.some(x => x.ne === 'Giriş yapıldı') && dn.some(x => /durumu değiştirildi/.test(x.ne)) && dn.some(x => x.ne.startsWith('Dosya indirildi') || x.ne.includes('dosya yüklendi')));
+    assert(!JSON.stringify(dn).includes('deneme1234')); await hata(403, B, 'denetim'); await hata(403, T, 'denetim');
     // Birleşik talep: aynı birimdeki birim kullanıcısı göremez
     await ok(S, 'kullanicilar', { ad: 'Bİ', kadi: 'bi', birim: 'Bilgi İşlem', rol: 'birim', parola: 'gecici1234' });
     const BI = (await ok('', 'giris', { kadi: 'bi', parola: 'gecici1234' })).c; await ok(BI, 'parola', { eski: 'gecici1234', yeni: 'yeniparola1' });

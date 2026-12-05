@@ -77,6 +77,7 @@ async function basla() {
   const r = await api('ben'); ben = r.kullanici; ayar = r.ayar;
   const sa = ben.rol === 'satinalma';
   const menu = [['ana', 'Ana ekran'], ['liste', 'Talepler'], ...(ben.rol !== 'teknik' ? [['yeni', 'Yeni talep']] : []), ...(sa ? [['sozlesmeler', 'Sözleşmeler'], ['belgeler', 'Evrak'], ['yonetim', 'Yönetim']] : ben.rol === 'teknik' ? [['sablonlar', 'Şablonlar'], ['parola', 'Parola']] : [['parola', 'Parola']]), ['yardim', 'Yardım']];
+  if (ben.demo && !$('.demo')) $('#ust').insertAdjacentHTML('beforebegin', '<div class="demo">DENEME SÜRÜMÜ — gerçek kayıt girmeyin, veriler örnek amaçlıdır.</div>');
   $('#ust').innerHTML = `<b>EBYÜ SAYS</b>${menu.map(([k, v]) => `<button data-git="${k}">${v}</button>`).join('')}<span class="sag">${e(ben.ad)} · ${e(ben.birim)}</span><button id="cikis">Çıkış</button>`;
   tikla('[data-git]', b => git(b.dataset.git));
   tikla('#cikis', async () => { await api('cikis', {}); location.hash = ''; girisEkrani(); });

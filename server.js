@@ -42,6 +42,7 @@ CREATE TABLE IF NOT EXISTS genel(id INTEGER PRIMARY KEY, sozlesme INTEGER REFERE
 `);
 for (const [tablo, sutun, tanim] of [['sozlesme', 'kontrol', "TEXT NOT NULL DEFAULT '{}'"], ['talep', 'dosya', "TEXT NOT NULL DEFAULT '{}'"], ['firma', 'iban', "TEXT NOT NULL DEFAULT ''"]])
   if (!db.prepare(`PRAGMA table_info(${tablo})`).all().some(c => c.name === sutun)) db.exec(`ALTER TABLE ${tablo} ADD COLUMN ${sutun} ${tanim}`);
+db.exec("CREATE TABLE IF NOT EXISTS denetim(id INTEGER PRIMARY KEY, zaman TEXT NOT NULL, kim TEXT NOT NULL, ne TEXT NOT NULL, ip TEXT NOT NULL DEFAULT '')");
 if (!db.prepare('SELECT 1 FROM sablon').get()) {
   const ortak = '\n- Ürün yeni ve kullanılmamış olacaktır.\n- Garanti süresi en az ____ yıl olacaktır.\n- Teslim süresi en fazla ____ gün olacaktır.';
   for (const [ad, m] of [
@@ -172,7 +173,7 @@ const rotalar = [];
 const rota = (m, desen, roller, fn) => rotalar.push({ m, re: new RegExp('^' + desen + '$'), roller, fn });
 const HERKES = ['birim', 'satinalma', 'teknik'], SA = ['satinalma'];
 
-rota('GET', '/api/ben', HERKES, u => ({ kullanici: { id: u.id, ad: u.ad, rol: u.rol, birim: u.birim, degistirmeli: u.degistirmeli }, ayar: u.rol === 'satinalma' ? ayarlar() : { kurum: ayarlar().kurum, daire: ayarlar().daire } }));
+rota('GET', '/api/ben', HERKES, u => ({ kullanici: { id: u.id, ad: u.ad, rol: u.rol, birim: u.birim, degistirmeli: u.degistirmeli, demo: DEMO }, ayar: u.rol === 'satinalma' ? ayarlar() : { kurum: ayarlar().kurum, daire: ayarlar().daire } }));
 rota('POST', '/api/parola', HERKES, (u, b) => {
   kontrol(dogru(String(b.eski || ''), u.parola), 'Mevcut parola yanlış');
   kontrol(String(b.yeni || '').length >= 8 && b.yeni !== b.eski, 'Yeni parola en az 8 karakter ve farklı olmalı');
@@ -570,6 +571,12 @@ rota('POST', '/api/talepler/(\\d+)/dosya', SA, (u, b, id) => {
   run('UPDATE talep SET dosya=? WHERE id=?', JSON.stringify(mevcut), t.id);
 });
 
+// ---- İşlem kayıtları (denetim izi): kim, ne zaman, ne yaptı. İçerik/parola kaydedilmez. ----
+const ETIKETLER = [[/^\/api\/talepler$/, 'Yeni talep oluşturuldu'], [/^\/api\/talepler\/(\d+)\/durum$/, 'Talep $1 durumu değiştirildi'], [/^\/api\/talepler\/(\d+)\/teklif$/, 'Talep $1 teklif kaydedildi'], [/^\/api\/talepler\/(\d+)\/ek$/, 'Talep $1 dosya yüklendi'], [/^\/api\/talepler\/(\d+)\/dosya$/, 'Talep $1 kontrol listesi güncellendi'], [/^\/api\/talepler\/(\d+)\/sartname/, 'Talep $1 şartname işlemi'], [/^\/api\/talepler\/(\d+)\/resmi/, 'Talep $1 resmi sistem bilgileri'], [/^\/api\/talepler\/(\d+)/, 'Talep $1 güncellendi'], [/^\/api\/firmalar/, 'Firma kaydedildi'], [/^\/api\/kullanicilar/, 'Kullanıcı işlemi'], [/^\/api\/ayarlar/, 'Ayarlar değiştirildi'], [/^\/api\/sozlesmeler\/toplu$/, 'Sözleşmeler toplu yüklendi'], [/^\/api\/sozlesmeler/, 'Sözleşme işlemi'], [/^\/api\/genel/, 'Genel evrak işlemi'], [/^\/api\/parola$/, 'Parola değiştirildi'], [/^\/api\/sablonlar/, 'Şablon işlemi']];
+function denetle(kim, ne, ip = '') { try { run('INSERT INTO denetim(zaman,kim,ne,ip) VALUES(?,?,?,?)', simdi(), String(kim).slice(0, 100), String(ne).slice(0, 200), String(ip).slice(0, 60)); } catch { /* kayıt hatası işlemi durdurmaz */ } }
+const etiketle = (yontem, yol) => { for (const [re, ad] of ETIKETLER) { const m = re.exec(yol); if (m) return ad.replace('$1', m[1] || '') + (yontem === 'DELETE' ? ' (silme)' : ''); } return `${yontem} ${yol}`; };
+rota('GET', '/api/denetim', SA, () => all('SELECT zaman,kim,ne,ip FROM denetim ORDER BY id DESC LIMIT 500'));
+
 const OTURUM_MS = 8 * 3600e3, denemeler = new Map();
 const cerez = r => /(?:^|;\s*)oturum=([\w-]+)/.exec(r.headers.cookie || '')?.[1];
 function kim(req) {
@@ -611,9 +618,11 @@ const sunucu = http.createServer(async (req, res) => {
       const k = get('SELECT * FROM kullanici WHERE kadi=? AND aktif=1', kadi);
       if (!k || !dogru(String(b.parola || ''), k.parola)) {
         denemeler.set(anahtar, { n: d && Date.now() - d.t < 15 * 60e3 ? d.n + 1 : 1, t: Date.now() });
+        denetle(kadi || '-', 'Hatalı giriş denemesi', req.socket.remoteAddress);
         throw new Hata('Kullanıcı adı veya parola yanlış', 401);
       }
       denemeler.delete(anahtar);
+      denetle(k.ad, 'Giriş yapıldı', req.socket.remoteAddress);
       const token = crypto.randomBytes(32).toString('base64url');
       run('DELETE FROM oturum WHERE son<?', Date.now());
       run('INSERT INTO oturum VALUES(?,?,?)', ozet(token), k.id, Date.now() + OTURUM_MS);
@@ -631,6 +640,7 @@ const sunucu = http.createServer(async (req, res) => {
       kontrol(!u.degistirmeli, 'Önce parolanızı değiştirin', 403);
       const x = get('SELECT * FROM ek WHERE id=?', Number(dosya[1])); kontrol(x, 'Dosya yok', 404);
       talepAl(u, x.talep); kontrol(EK_TURLERI[u.rol].includes(x.tur), 'Dosya yok', 404);
+      denetle(u.ad, `Dosya indirildi: talep ${x.talep} / ${x.ad}`, req.socket.remoteAddress);
       res.writeHead(200, { 'Content-Type': UZANTI[x.ad.split('.').pop().toLowerCase()], 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(x.ad)}` });
       return res.end(Buffer.from(x.veri));
     }
@@ -638,6 +648,7 @@ const sunucu = http.createServer(async (req, res) => {
     if (genel) {
       kontrol(u.rol === 'satinalma' && !u.degistirmeli, 'Yetkiniz yok', 403);
       const x = get('SELECT * FROM genel WHERE id=?', Number(genel[1])); kontrol(x, 'Dosya yok', 404);
+      denetle(u.ad, `Genel evrak indirildi: ${x.ad}`, req.socket.remoteAddress);
       res.writeHead(200, { 'Content-Type': UZANTI[x.ad.split('.').pop().toLowerCase()], 'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(x.ad)}` });
       return res.end(Buffer.from(x.veri));
     }
@@ -646,7 +657,9 @@ const sunucu = http.createServer(async (req, res) => {
       if (!m || r.m !== req.method) continue;
       kontrol(r.roller.includes(u.rol), 'Yetkiniz yok', 403);
       kontrol(!u.degistirmeli || ['/api/ben', '/api/parola'].includes(yol), 'Önce parolanızı değiştirin', 403);
-      return yolla(200, r.fn(u, b, Number(m[1])));
+      const sonuc = r.fn(u, b, Number(m[1]));
+      if (req.method !== 'GET') denetle(u.ad, etiketle(req.method, yol), req.socket.remoteAddress);
+      return yolla(200, sonuc);
     }
     throw new Hata('Bulunamadı', 404);
   } catch (e) {

@@ -284,8 +284,12 @@ async function gonderKart(id, d) {
 }
 
 // ---------- Yönetim ----------
+SAYFA.denetim = async () => {
+  const l = await api('denetim');
+  $('#ana').innerHTML = `<h1>İşlem kayıtları</h1><p>Son ${l.length} işlem. Parolalar ve belge içerikleri kaydedilmez.</p><div class="kart">${tablo(['Zaman', 'Kişi', 'İşlem', 'Adres'], l.map(x => `<tr><td>${new Date(x.zaman).toLocaleString('tr-TR')}</td><td>${e(x.kim)}</td><td>${e(x.ne)}</td><td><small>${e(x.ip)}</small></td></tr>`))}</div>`;
+};
 SAYFA.yonetim = () => {
-  const K = [['firmalar', 'Firmalar', 'Firma bilgileri, IBAN, vergi no'], ['kullanicilar', 'Kullanıcılar', 'Birim ve teknik personel hesapları'], ['rapor', 'Rapor', 'Birim, firma ve yıl bazında alımlar, %10 takibi'], ['fiyatlar', 'Fiyat geçmişi', 'Daha önce alınan ürünlerin fiyatları'], ['sablonlar', 'Şartname şablonları', 'Hazır şartname metinleri'], ['ayarlar', 'Ayarlar', 'Kurum adı, 22/d limiti, ödenek'], ['parola', 'Parolam', 'Parolamı değiştir']];
+  const K = [['firmalar', 'Firmalar', 'Firma bilgileri, IBAN, vergi no'], ['kullanicilar', 'Kullanıcılar', 'Birim ve teknik personel hesapları'], ['rapor', 'Rapor', 'Birim, firma ve yıl bazında alımlar, %10 takibi'], ['fiyatlar', 'Fiyat geçmişi', 'Daha önce alınan ürünlerin fiyatları'], ['sablonlar', 'Şartname şablonları', 'Hazır şartname metinleri'], ['denetim', 'İşlem kayıtları', 'Kim, ne zaman, ne yaptı (giriş, değişiklik, indirme)'], ['ayarlar', 'Ayarlar', 'Kurum adı, 22/d limiti, ödenek'], ['parola', 'Parolam', 'Parolamı değiştir']];
   $('#ana').innerHTML = `<h1>Yönetim</h1><div class="izgara">${K.map(([k, ad, ac]) => `<div class="kart"><h2>${ad}</h2><p>${ac}</p><button data-git="${k}">Aç</button></div>`).join('')}</div>`;
   tikla('[data-git]', b => git(b.dataset.git));
 };
@@ -390,7 +394,7 @@ const KILAVUZ = {
     ['Sonuç bildirimi', 'Ana ekran', '22/d alımlarını ayın 10’una kadar Kuruma bildirmeyi unutmayın; ayın ilk günlerinde Ana ekranda hatırlatma çıkar.'],
     ['Bakım sözleşmeleri', 'Sözleşmeler', 'Sözleşmeleri girin (toplu Excel yükleme de var), bitişe 90 gün kala sarı, 30 günde kırmızı uyarı çıkar. Sözleşme içinde inceleme listesi ve yenileme talebi vardır.'],
     ['Diğer evrak', 'Evrak', 'Talebe bağlı olmayan yazı ve belgeleri yükleyin, boş evrak şablonlarını yazdırın.'],
-    ['Raporlama ve yönetim', 'Yönetim', 'Rapor, fiyat geçmişi, kullanıcı ekleme, ayarlar (kurum adı, limitler) buradadır.']]]
+    ['Raporlama ve yönetim', 'Yönetim', 'Rapor, fiyat geçmişi, kullanıcı ekleme, ayarlar (kurum adı, limitler) ve İşlem kayıtları (kim ne zaman ne yaptı) buradadır.']]]
 };
 SAYFA.yardim = () => {
   let rol = ben.rol;
