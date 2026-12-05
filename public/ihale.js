@@ -92,7 +92,7 @@ SAYFA.talep = async id => {
 // ---------- Sözleşmeleri Excel / CSV'den toplu yükleme ----------
 const TOPLU_BASLIK = ['Firma', 'Sözleşme konusu', 'Birim', 'Başlangıç (GG.AA.YYYY)', 'Bitiş (GG.AA.YYYY)', 'Bedel (KDV hariç)', 'Bedel dönemi (yıllık/aylık/toplam)', 'Sözleşme no', 'EKAP no', 'Kapsam (cihazlar)', 'Not'];
 const TOPLU_ALAN = ['firma', 'konu', 'birim', 'baslangic', 'bitis', 'bedel', 'bedel_donem', 'sozlesme_no', 'ekap_no', 'kapsam', 'notu'];
-function ayristir(metin) {
+function ayristir(metin, ham) {
   const ilk = metin.split('\n', 1)[0], ayrac = ilk.includes('\t') ? '\t' : (ilk.split(';').length >= ilk.split(',').length ? ';' : ',');
   const satirlar = []; let satir = [], alan = '', tirnak = false;
   for (let i = 0; i < metin.length; i++) {
@@ -104,6 +104,7 @@ function ayristir(metin) {
     else alan += c;
   }
   satir.push(alan); if (satir.some(x => x.trim())) satirlar.push(satir);
+  if (ham) return satirlar;
   if (satirlar[0] && /firma/i.test(satirlar[0][0]) && /konu/i.test(satirlar[0][1] || '')) satirlar.shift();
   return satirlar.map(r => Object.fromEntries(TOPLU_ALAN.map((a, i) => [a, (r[i] || '').trim()])));
 }
@@ -177,6 +178,79 @@ SAYFA.ekappaket = async id => {
   tikla('#pkdoldur', () => git('paket/' + id)); tikla('#pkozet', () => git('ekapozet/' + id)); tikla('#pkgeri2', () => git('talep/' + id));
 };
 
+// ---------- Firmadan gelen teklif formunu (CSV / XLSX) içe aktar ----------
+const sadeTr = t => String(t ?? '').toLocaleLowerCase('tr').replace(/ı/g, 'i').replace(/ş/g, 's').replace(/ğ/g, 'g').replace(/ü/g, 'u').replace(/ö/g, 'o').replace(/ç/g, 'c').trim();
+const htmlCoz = t => t.replace(/&#x([0-9a-f]+);/gi, (m, x) => String.fromCodePoint(parseInt(x, 16))).replace(/&#(\d+);/g, (m, x) => String.fromCodePoint(Number(x))).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+async function xlsxSatirlar(buf) {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf), dec = new TextDecoder(), dos = {};
+  let p = u8.length - 22; while (p >= 0 && dv.getUint32(p, true) !== 0x06054b50) p--;
+  if (p < 0) throw new Error('Excel dosyası okunamadı');
+  const n = dv.getUint16(p + 10, true); p = dv.getUint32(p + 16, true);
+  for (let i = 0; i < n; i++) { const a = dv.getUint16(p + 28, true); dos[dec.decode(u8.subarray(p + 46, p + 46 + a))] = { yontem: dv.getUint16(p + 10, true), csz: dv.getUint32(p + 20, true), yer: dv.getUint32(p + 42, true) }; p += 46 + a + dv.getUint16(p + 30, true) + dv.getUint16(p + 32, true); }
+  const oku = async ad => { const f = dos[ad]; if (!f) return null; const bas = f.yer + 30 + dv.getUint16(f.yer + 26, true) + dv.getUint16(f.yer + 28, true), ham = u8.subarray(bas, bas + f.csz); return f.yontem === 0 ? dec.decode(ham) : await new Response(new Blob([ham]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).text(); };
+  const ss = await oku('xl/sharedStrings.xml'), dizge = ss ? [...ss.matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => htmlCoz([...m[1].matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(x => x[1]).join(''))) : [];
+  const xml = await oku('xl/worksheets/sheet1.xml'); if (!xml) throw new Error('Excel çalışma sayfası bulunamadı');
+  const satirlar = [];
+  for (const r of xml.matchAll(/<row[^>]*>([\s\S]*?)<\/row>/g)) {
+    const s = [];
+    for (const c of r[1].matchAll(/<c ([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      const ref = /r="([A-Z]+)\d+"/.exec(c[1]); if (!ref) continue;
+      const kol = [...ref[1]].reduce((x, ch) => x * 26 + ch.charCodeAt(0) - 64, 0) - 1, tip = /t="(\w+)"/.exec(c[1])?.[1], v = /<v>([\s\S]*?)<\/v>/.exec(c[2] || '')?.[1];
+      let deger = '';
+      if (tip === 's') deger = dizge[Number(v)] ?? ''; else if (tip === 'inlineStr') deger = htmlCoz([...(c[2] || '').matchAll(/<t[^>]*>([\s\S]*?)<\/t>/g)].map(x => x[1]).join('')); else if (v != null) deger = tip === 'str' ? htmlCoz(v) : String(Number(v)).replace('.', ',');
+      s[kol] = deger;
+    }
+    satirlar.push(Array.from(s, x => x ?? ''));
+  }
+  return satirlar;
+}
+const serialTarih = v => { if (/^\d{5}(,\d+)?$/.test(v)) { const d = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(v.replace(',', '.'))) * 864e5); return `${String(d.getUTCDate()).padStart(2, '0')}.${String(d.getUTCMonth() + 1).padStart(2, '0')}.${d.getUTCFullYear()}`; } return v; };
+const sayiTr = v => { v = String(v ?? '').replace(/[₺\sTLtl]/g, ''); if (v === '') return null; const n = Number(v.includes(',') ? v.replace(/\./g, '').replace(',', '.') : v); return Number.isFinite(n) ? n : NaN; };
+function teklifCozumle(satirlar, d) {
+  const bilgi = {}, esle = { 'firma unvani': 'unvan', 'vergi dairesi / no': 'vergi', 'adres': 'adres', 'yetkili': 'yetkili', 'telefon': 'telefon', 'e-posta': 'eposta', 'eposta': 'eposta' };
+  let baslik = -1;
+  satirlar.forEach((r, i) => { const k = sadeTr(r[0]); if (baslik < 0 && k === 'sira') baslik = i; else if (baslik < 0 && esle[k]) bilgi[esle[k]] = String(r[1] ?? '').trim(); else if (baslik < 0 && k.startsWith('teklif tarihi')) bilgi.tarih = serialTarih(String(r[1] ?? '').trim()); });
+  if (baslik < 0) throw new Error('Bu dosya SAYS teklif formu gibi görünmüyor (“Sıra” başlıklı tablo bulunamadı). Formu Teklifler sekmesindeki “Teklif formu (Excel)” düğmesiyle indirin.');
+  const uyarilar = [], fiyatlar = [];
+  d.kalemler.forEach((k, i) => {
+    const r = satirlar.slice(baslik + 1).find(x => Number(String(x[0]).replace(',', '.')) === i + 1);
+    if (!r) { uyarilar.push(`${i + 1}. kalem dosyada yok: ${k.ad}`); return; }
+    if (sadeTr(r[1]) !== sadeTr(k.ad)) uyarilar.push(`${i + 1}. kalemin adı değişmiş: “${r[1]}” ≠ “${k.ad}”`);
+    const fiyat = sayiTr(r[5]), kdv = sayiTr(r[6]);
+    if (fiyat === null) { uyarilar.push(`${i + 1}. kalem (${k.ad}) için fiyat yok`); return; }
+    if (!(fiyat > 0)) { uyarilar.push(`${i + 1}. kalemde fiyat geçersiz`); return; }
+    fiyatlar.push({ kalem: k.id, ad: k.ad, miktar: k.miktar, birim: k.birim, fiyat, kdv: kdv === null || Number.isNaN(kdv) ? 20 : kdv, kdvVarsayilan: kdv === null || Number.isNaN(kdv) });
+  });
+  if (!bilgi.unvan) uyarilar.push('Firma unvanı yazılmamış; kaydetmeden önce aşağıya yazın.');
+  return { bilgi, fiyatlar, uyarilar };
+}
+function teklifIceAktarKart(id, d) {
+  const alan = $('#tice');
+  alan.innerHTML = `<h2>Firmadan gelen teklif formunu içe aktar</h2><p>Firmaya “Teklif formu (Excel)” dosyasını gönderin. Doldurup geri gönderince dosyayı (CSV veya XLSX) buraya yükleyin; firma bilgileri ve fiyatlar kendiliğinden okunur, onayınızla kaydedilir.</p><label>Doldurulmuş teklif formu<input type="file" id="tdosya" accept=".csv,.xlsx,.txt"></label><div id="tonizleme"></div>`;
+  $('#tdosya').onchange = dene(async () => {
+    const f = $('#tdosya').files[0]; if (!f) return;
+    if (f.size > 5 * 1024 * 1024) throw new Error('Dosya 5 MB altında olmalı');
+    const buf = await f.arrayBuffer();
+    const satirlar = uzanti(f.name) === 'xlsx' ? await xlsxSatirlar(buf) : ayristir(new TextDecoder('utf-8').decode(buf).replace(/^﻿/, ''), true);
+    const c = teklifCozumle(satirlar, d), b = c.bilgi;
+    $('#tonizleme').innerHTML = `<h3>Okunan bilgiler</h3><div class="izgara">${[['unvan', 'Firma unvanı'], ['vergi', 'Vergi dairesi / no'], ['adres', 'Adres'], ['yetkili', 'Yetkili'], ['telefon', 'Telefon'], ['eposta', 'E-posta'], ['tarih', 'Teklif tarihi (GG.AA.YYYY)']].map(([k, ad]) => `<label>${ad}<input data-tb="${k}" value="${e(b[k] || '')}"></label>`).join('')}</div>
+    ${tablo(['Kalem', 'Miktar', 'Birim fiyat (KDV hariç)', 'KDV %', 'Tutar (KDV hariç)'], c.fiyatlar.map(x => `<tr><td>${e(x.ad)}</td><td>${num(x.miktar)} ${e(x.birim)}</td><td class="s">${para(Math.round(x.fiyat * 100))}</td><td>${x.kdv}${x.kdvVarsayilan ? ' <small>(boş, 20 varsayıldı)</small>' : ''}</td><td class="s">${para(Math.round(x.fiyat * 100 * x.miktar))}</td></tr>`))}
+    ${c.uyarilar.length ? `<div class="uyari"><ul>${c.uyarilar.map(x => `<li>${e(x)}</li>`).join('')}</ul></div>` : ''}${c.fiyatlar.length ? '<button id="tkaydet">Firmayı ve teklifi kaydet</button>' : ''}`;
+    tikla('#tkaydet', async () => {
+      const g = {}; $$('[data-tb]').forEach(x => g[x.dataset.tb] = x.value.trim());
+      if (!g.unvan) throw new Error('Firma unvanı gerekli');
+      const tarih = trTarihIst(g.tarih) || new Date().toISOString().slice(0, 10), liste = await api('firmalar'), vno = s => (String(s || '').match(/\d{10,11}/) || [''])[0];
+      let fi = liste.find(x => (vno(g.vergi) && vno(x.vergi) === vno(g.vergi)) || sadeTr(x.unvan) === sadeTr(g.unvan));
+      const yeni = { unvan: fi?.unvan || g.unvan }; for (const k of ['yetkili', 'telefon', 'eposta', 'adres', 'vergi']) yeni[k] = fi?.[k] || g[k] || '';
+      await api('firmalar', { ...(fi ? { id: fi.id } : {}), ...yeni, iban: fi?.iban || '' });
+      fi = (await api('firmalar')).find(x => sadeTr(x.unvan) === sadeTr(yeni.unvan));
+      await api(`talepler/${id}/teklif`, { firma: fi.id, tarih, yasak_teyit: '', notu: 'Teklif formundan içe aktarıldı', fiyatlar: c.fiyatlar.map(x => ({ kalem: x.kalem, fiyat: x.fiyat, kdv: x.kdv })), dosya: { ad: f.name, veri: await dosyaOku(f) } });
+      bildir(`${fi.unvan} teklifi kaydedildi`); SAYFA.talep(id);
+    });
+  });
+}
+const trTarihIst = v => { const m = /^(\d{1,2})[./](\d{1,2})[./](\d{4})$/.exec(String(v || '').trim()); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : /^\d{4}-\d{2}-\d{2}$/.test(String(v || '').trim()) ? v.trim() : ''; };
+
 // ---------- Yönetim ----------
 SAYFA.yonetim = () => {
   const K = [['firmalar', 'Firmalar', 'Firma bilgileri, IBAN, vergi no'], ['kullanicilar', 'Kullanıcılar', 'Birim ve teknik personel hesapları'], ['rapor', 'Rapor', 'Birim, firma ve yıl bazında alımlar, %10 takibi'], ['fiyatlar', 'Fiyat geçmişi', 'Daha önce alınan ürünlerin fiyatları'], ['sablonlar', 'Şartname şablonları', 'Hazır şartname metinleri'], ['ayarlar', 'Ayarlar', 'Kurum adı, 22/d limiti, ödenek'], ['parola', 'Parolam', 'Parolamı değiştir']];
@@ -215,7 +289,7 @@ SAYFA.talep = async id => {
   if (!h1 || t.birlesik) return;
   if (sonTalep !== id) { sonTalep = id; sonSekme = 'ozet'; }
   const sekmeOf = el => {
-    if (['te'].includes(el.id)) return 'teklif';
+    if (['te', 'tice'].includes(el.id)) return 'teklif';
     if (['rf', 'ekf', 'gf', 'dkart'].includes(el.id)) return 'evrak';
     const b = el.querySelector('h2')?.textContent || '';
     if (/Teklif karşılaştırma|geçmiş alım/i.test(b)) return 'teklif';
@@ -223,6 +297,7 @@ SAYFA.talep = async id => {
     if (/Resmi belge taslakları/.test(b)) return 'evrak';
     return 'ozet';
   };
+  if (t.durum === 'teklif') { ana.insertAdjacentHTML('beforeend', '<div class="kart" id="tice"></div>'); teklifIceAktarKart(id, d); }
   const parcalar = [...ana.children].filter(c => c !== h1 && !c.classList.contains('uyari'));
   parcalar.forEach(c => c.dataset.sekme = sekmeOf(c));
   const s = siradaki(t, d);

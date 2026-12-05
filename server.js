@@ -324,14 +324,14 @@ rota('POST', '/api/ayar', SA, (u, b) => tx(() => {
 
 // ---- Ekler, birleştirme, şablonlar, garanti, fiyat geçmişi ----
 const EK_TURLERI = { satinalma: ['talep', 'sartname', 'teklif', 'fatura', 'imzali', 'luzum', 'onay', 'fiyat', 'sozlesme', 'muayene'], teknik: ['talep', 'sartname'], birim: ['talep'] };
-const UZANTI = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', doc: 'application/msword', odt: 'application/vnd.oasis.opendocument.text', txt: 'text/plain; charset=utf-8' };
+const UZANTI = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', doc: 'application/msword', odt: 'application/vnd.oasis.opendocument.text', txt: 'text/plain; charset=utf-8', csv: 'text/csv; charset=utf-8' };
 const EK_SINIR = 5 * 1024 * 1024;
 const ekListesi = (u, talep) => all('SELECT e.id,e.ad,e.tur,e.boyut,e.yukleyen,e.zaman,f.unvan FROM ek e LEFT JOIN firma f ON f.id=e.firma WHERE talep=? ORDER BY e.id', talep).filter(x => EK_TURLERI[u.rol].includes(x.tur));
 // İşlem (tx) içinden çağrılır.
 function ekKaydet(u, t, b) {
   kontrol(EK_TURLERI[u.rol].includes(b.tur), 'Bu belge türünü ekleyemezsiniz', 403);
   const ad = metin(b.ad, 'Dosya adı', 150).replace(/[\\/\r\n"]/g, '_');
-  kontrol(UZANTI[ad.split('.').pop().toLowerCase()], 'Yalnız PDF, Word (DOC, DOCX, ODT), JPG, PNG, XLSX, TXT yüklenebilir');
+  kontrol(UZANTI[ad.split('.').pop().toLowerCase()], 'Yalnız PDF, Word (DOC, DOCX, ODT), JPG, PNG, XLSX, CSV, TXT yüklenebilir');
   const veri = Buffer.from(String(b.veri || ''), 'base64');
   kontrol(veri.length > 0 && veri.length <= EK_SINIR, 'Dosya boş veya 5 MB üzerinde');
   kontrol(get('SELECT COUNT(*) n FROM ek WHERE talep=?', t.id).n < 30, 'Bir talebe en çok 30 dosya eklenebilir');
@@ -493,7 +493,7 @@ rota('POST', '/api/genel', SA, (u, b) => tx(() => {
   kontrol(GENEL_TUR.includes(b.tur), 'Belge türü geçersiz');
   const soz = b.sozlesme ? sozlesmeAl(Number(b.sozlesme)).id : null;
   const ad = metin(b.ad, 'Dosya adı', 150).replace(/[\\/\r\n"]/g, '_');
-  kontrol(UZANTI[ad.split('.').pop().toLowerCase()], 'Yalnız PDF, Word (DOC, DOCX, ODT), JPG, PNG, XLSX, TXT yüklenebilir');
+  kontrol(UZANTI[ad.split('.').pop().toLowerCase()], 'Yalnız PDF, Word (DOC, DOCX, ODT), JPG, PNG, XLSX, CSV, TXT yüklenebilir');
   const veri = Buffer.from(String(b.veri || ''), 'base64');
   kontrol(veri.length > 0 && veri.length <= EK_SINIR, 'Dosya boş veya 5 MB üzerinde');
   run('INSERT INTO genel(sozlesme,ad,tur,aciklama,veri,boyut,yukleyen,zaman) VALUES(?,?,?,?,?,?,?,?)', soz, ad, b.tur, metin(b.aciklama, 'Açıklama', 300, false), veri, veri.length, u.ad, simdi());

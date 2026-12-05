@@ -205,7 +205,7 @@ SAYFA.talep = async id => {
     $('#te').onsubmit = dene(async () => yap('teklif', { dosya: await teklifDosyasi(), ...form($('#te')), fiyatlar: $$('#te tr[data-k]').map(tr => ({ kalem: Number(tr.dataset.k), fiyat: tr.querySelector('.bf').value, kdv: tr.querySelector('.kdv').value })) }));
   }
   tikla('[data-belge]', b => belge(b.dataset.belge, d));
-  tikla('#formx', () => csv(`teklif-formu-${t.id}`, [['Sıra', 'Malzeme', 'Açıklama', 'Miktar', 'Ölçü', 'Birim fiyat (KDV hariç)', 'KDV %', 'Tutar'], ...d.kalemler.map((k, i) => [i + 1, k.ad, k.aciklama, k.miktar, k.birim, '', '', ''])]));
+  tikla('#formx', () => csv(`teklif-formu-${t.yil}-${t.id}`, [['Teklif formu', `Talep ${t.yil}/${t.id}`, t.konu, 'Yalnız ikinci sütundaki firma bilgilerini ve Birim fiyat / KDV sütunlarını doldurun'], ['Firma unvanı', ''], ['Vergi dairesi / no', ''], ['Adres', ''], ['Yetkili', ''], ['Telefon', ''], ['E-posta', ''], ['Teklif tarihi (GG.AA.YYYY)', ''], [], ['Sıra', 'Malzeme', 'Açıklama', 'Miktar', 'Ölçü', 'Birim fiyat (KDV hariç)', 'KDV %', 'Tutar'], ...d.kalemler.map((k, i) => [i + 1, k.ad, k.aciklama, k.miktar, k.birim, '', '', ''])]));
 };
 
 // Yazdırılabilir taslaklar (tarayıcıdan "PDF olarak kaydet").
