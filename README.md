@@ -12,6 +12,13 @@ Deneme verisi `deneme.db` dosyasındadır; ekranın üstünde "DENEME SÜRÜMÜ"
 Windows'ta: `set DB_FILE=deneme.db` sonra `node server.js --demo`.
 Codespaces: aynı komut; 3000 portunu "Private" bırakın.
 
+## Windows'ta kolay kullanım (Codespace gerekmez)
+1. Node.js 22.13+ kurun (https://nodejs.org). Yönetici izni yoksa taşınabilir ZIP sürümünü indirip `satinalma\node` klasörüne açın (içinde `node.exe` olmalı).
+2. Bu depoyu GitHub'dan ZIP olarak indirip bir klasöre açın (ör. `C:\satinalma`).
+3. `baslat.bat` dosyasına çift tıklayın; tarayıcı kendiliğinden açılır. Pencere açık kaldığı sürece program çalışır.
+4. `deneme.bat` deneme verisiyle, `yedekle.bat` yedek alır.
+Güncelleme: yeni ZIP'i indirip dosyaların üzerine yazın (`veri.db` ve `yedek` klasörüne dokunmayın).
+
 ## Gerçek kullanım
     npm start
 İlk açılışta `yonetici` parolası ekrana bir kez yazılır; ilk girişte değiştirilir.
