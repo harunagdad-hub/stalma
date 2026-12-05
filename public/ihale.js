@@ -251,6 +251,38 @@ function teklifIceAktarKart(id, d) {
 }
 const trTarihIst = v => { const m = /^(\d{1,2})[./](\d{1,2})[./](\d{4})$/.exec(String(v || '').trim()); return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : /^\d{4}-\d{2}-\d{2}$/.test(String(v || '').trim()) ? v.trim() : ''; };
 
+// ---------- Firmalara gönder (teklif isteme) ----------
+async function gonderKart(id, d) {
+  const t = d.talep, firmalar = await api('firmalar'), isaret = JSON.parse(t.dosya || '{}'), alan = $('#gkart');
+  const son = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
+  const kalemMetin = d.kalemler.slice(0, 15).map((k, i) => `${i + 1}. ${k.ad} – ${num(k.miktar)} ${k.birim}`).join('\n') + (d.kalemler.length > 15 ? `\n... (toplam ${d.kalemler.length} kalem, ayrıntı ekteki formdadır)` : '');
+  const konu0 = `Teklif talebi – ${t.konu} (${t.yil}/${t.id})`;
+  const govde0 = `Sayın {FIRMA},\n\n${ayar.kurum} ${ayar.daire} olarak aşağıdaki mal / hizmet için KDV hariç birim fiyat teklifinizi {TARIH} tarihine kadar iletmenizi rica ederiz.\n\nİş: ${t.konu}\nKalemler:\n${kalemMetin}\n\nEkteki teklif formunu (Excel) doldurup bu e-postayı yanıtlayarak gönderiniz. Formda firma unvanı, vergi dairesi / no, adres ve telefon bilgileri ile kalem fiyatları (KDV hariç, TL) yer almalıdır.\n\nSaygılarımızla,\n${ben.ad}\n${ayar.kurum} ${ayar.daire}`;
+  const trTar = s => s ? s.split('-').reverse().join('.') : '';
+  const tel = s => { const n = String(s || '').replace(/\D/g, ''); return n.startsWith('90') ? n : n.startsWith('0') ? '90' + n.slice(1) : n.length === 10 ? '90' + n : n; };
+  alan.innerHTML = `<h2>Firmalara teklif isteme</h2>
+  <div class="uyari">E-posta uygulamanız açılır, ekleri (Excel formu, şartname) siz eklersiniz; sistem dosya ekleyemez. Gerçek e-posta gönderimi ve alınan cevap sizin e-posta hesabınızdan yapılır. “Gönderildi” işaretini siz koyarsınız.</div>
+  <div class="izgara"><label>Son teklif tarihi<input type="date" id="gson" value="${son}"></label><label>E-posta konusu<input id="gkonu" value="${e(konu0)}"></label></div>
+  <label>E-posta metni ({FIRMA} ve {TARIH} otomatik dolar)<textarea id="ggovde" rows="10">${e(govde0)}</textarea></label>
+  <p><button class="ikincil" id="gxls">1. Teklif formunu indir (Excel)</button>${t.sartname ? '<button class="ikincil" id="gsart">Şartname çıktısı</button>' : ''}</p>
+  <div class="firmalar">${firmalar.map(f => `<div class="firmasatir"><label class="firmabas"><input type="checkbox" data-gf="${f.id}" aria-label="${e(f.unvan)}"> <b>${e(f.unvan)}</b></label><div><small>${e(f.eposta) || '<i>e-posta yok</i>'}${f.telefon ? ' · ' + e(f.telefon) : ''}</small> ${isaret['g' + f.id] ? `<span class="etiket yesil">Gönderildi ${gun(isaret['g' + f.id])}</span>` : '<span class="etiket">Gönderilmedi</span>'}</div><div class="firmadugme">${f.eposta ? `<button class="ikincil" data-gm="${f.id}">E-posta</button>` : ''}${tel(f.telefon).length >= 11 ? `<button class="ikincil" data-gw="${f.id}">WhatsApp</button>` : ''}<button class="ikincil" data-gy="${f.id}">Davet yazısı</button><button class="ikincil" data-gi="${f.id}">${isaret['g' + f.id] ? 'İşareti kaldır' : 'Gönderildi'}</button></div></div>`).join('')}</div>
+  <p><button id="gtoplu">Seçilenlere tek e-posta (gizli alıcı)</button> <small>Alıcılar birbirini görmez (Bcc).</small></p>
+  <details><summary>Listede olmayan firma ekle</summary><form id="gyeni" class="izgara">${['unvan', 'eposta', 'telefon', 'vergi', 'adres', 'yetkili'].map(k => `<label>${({ unvan: 'Unvan', eposta: 'E-posta', telefon: 'Telefon', vergi: 'Vergi dairesi / no', adres: 'Adres', yetkili: 'Yetkili' })[k]}<input name="${k}" ${k === 'unvan' ? 'required' : ''}></label>`).join('')}<div><button>Firmayı ekle</button></div></form></details>`;
+  const metin = unvan => ({ konu: $('#gkonu').value, govde: $('#ggovde').value.replaceAll('{FIRMA}', unvan ? `${unvan} Yetkilisi` : 'Yetkili').replaceAll('{TARIH}', trTar($('#gson').value)) });
+  const f_ = x => firmalar.find(f => f.id === Number(x));
+  tikla('#gxls', () => csv(`teklif-formu-${t.yil}-${t.id}`, [['Teklif formu', `Talep ${t.yil}/${t.id}`, t.konu, 'Yalnız ikinci sütundaki firma bilgilerini ve Birim fiyat / KDV sütunlarını doldurun'], ['Firma unvanı', ''], ['Vergi dairesi / no', ''], ['Adres', ''], ['Yetkili', ''], ['Telefon', ''], ['E-posta', ''], ['Teklif tarihi (GG.AA.YYYY)', ''], [], ['Sıra', 'Malzeme', 'Açıklama', 'Miktar', 'Ölçü', 'Birim fiyat (KDV hariç)', 'KDV %', 'Tutar'], ...d.kalemler.map((k, i) => [i + 1, k.ad, k.aciklama, k.miktar, k.birim, '', '', ''])]));
+  tikla('#gsart', () => belge('sartname', d));
+  tikla('[data-gm]', b => { const f = f_(b.dataset.gm), m = metin(f.unvan); location.href = `mailto:${encodeURIComponent(f.eposta)}?subject=${encodeURIComponent(m.konu)}&body=${encodeURIComponent(m.govde)}`; });
+  tikla('[data-gw]', b => { const f = f_(b.dataset.gw), m = metin(f.unvan); window.open(`https://wa.me/${tel(f.telefon)}?text=${encodeURIComponent(m.konu + '\n\n' + m.govde)}`, '_blank', 'noopener'); });
+  tikla('[data-gy]', b => { const f = f_(b.dataset.gy); belge('davet', { ...d, talep: { ...t, secilen: null }, teklifler: [{ ...f }] }); });
+  tikla('[data-gi]', async b => { const f = f_(b.dataset.gi); await api(`talepler/${id}/dosya`, { madde: 'g' + f.id, yapildi: !isaret['g' + f.id] }); SAYFA.talep(id); });
+  tikla('#gtoplu', () => {
+    const secili = $$('[data-gf]:checked').map(x => f_(x.dataset.gf)).filter(f => f.eposta); if (!secili.length) throw new Error('E-postası olan en az bir firma işaretleyin');
+    const m = metin(''); location.href = `mailto:?bcc=${secili.map(f => encodeURIComponent(f.eposta)).join(',')}&subject=${encodeURIComponent(m.konu)}&body=${encodeURIComponent(m.govde)}`;
+  });
+  $('#gyeni').onsubmit = dene(async ev => { await api('firmalar', form($('#gyeni'))); bildir('Firma eklendi'); SAYFA.talep(id); });
+}
+
 // ---------- Yönetim ----------
 SAYFA.yonetim = () => {
   const K = [['firmalar', 'Firmalar', 'Firma bilgileri, IBAN, vergi no'], ['kullanicilar', 'Kullanıcılar', 'Birim ve teknik personel hesapları'], ['rapor', 'Rapor', 'Birim, firma ve yıl bazında alımlar, %10 takibi'], ['fiyatlar', 'Fiyat geçmişi', 'Daha önce alınan ürünlerin fiyatları'], ['sablonlar', 'Şartname şablonları', 'Hazır şartname metinleri'], ['ayarlar', 'Ayarlar', 'Kurum adı, 22/d limiti, ödenek'], ['parola', 'Parolam', 'Parolamı değiştir']];
@@ -279,7 +311,7 @@ function siradaki(t, d) {
     case 'gonderildi': return ['Talebi inceleyin: değerlendirmeye alın, iade edin ya da reddedin.', 'ozet'];
     case 'degerlendirme': return ['Teknik şartname gerekiyorsa ilgili personele atayın; gerekmiyorsa teklif toplamaya geçin.', 'ozet'];
     case 'sartname': return t.sartname_durum === 'incelemede' ? ['Şartname incelemeye gönderildi. Okuyup onaylayın ya da düzeltme için geri gönderin.', 'ozet'] : ['Teknik personelin şartnameyi hazırlamasını bekleyin.', 'ozet'];
-    case 'teklif': return tk.length ? [`${tk.length} teklif girildi. Diğer teklifleri girin ya da karşılaştırıp onaya geçin.`, 'teklif'] : ['Firmalara teklif formunu gönderin (Özet sekmesinde “Boş teklif formu”), gelen teklifleri Teklifler sekmesinden girin.', 'teklif'];
+    case 'teklif': return tk.length ? [`${tk.length} teklif girildi. Diğer teklifleri girin ya da karşılaştırıp onaya geçin.`, 'teklif'] : ['“Firmalara gönder” sekmesinden teklif formunu firmalara e-postayla gönderin, gelen formları Teklifler sekmesinden içe aktarın.', 'gonder'];
     case 'onay': return sec ? ['Onay belgesini imzalatıp Evrak sekmesinden yükleyin, EKAP kayıt numarasını girin ve siparişe geçin.', 'evrak'] : ['Teklifleri karşılaştırıp firmayı seçin ve yasaklılık teyit tarihini girin.', 'teklif'];
     case 'siparis': return ['Sipariş yazısını firmaya gönderin. Mal teslim alınınca muayene kabule geçin.', 'evrak'];
     case 'kabul': return ['Muayene tutanağını ve faturayı yükleyin, TKYS / MYS numaralarını girip talebi tamamlayın.', 'evrak'];
@@ -294,7 +326,7 @@ function adimCubugu(t) {
   const simdi = ADIMLAR.findIndex(x => x[0] === t.durum), sartnameYok = t.sartname_durum === 'yok';
   return `<div class="adimlar" aria-label="Talep aşamaları">${ADIMLAR.map(([k, ad], i) => `<span class="adim ${i < simdi || t.durum === 'tamamlandi' ? 'bitti' : i === simdi ? 'simdi' : ''} ${k === 'sartname' && sartnameYok && i < simdi ? 'atlandi' : ''}">${i + 1}. ${ad}</span>`).join('')}</div>`;
 }
-const SEKME = { ozet: 'Özet', teklif: 'Teklifler', evrak: 'Evrak', gecmis: 'Geçmiş' };
+const SEKME = { ozet: 'Özet', gonder: 'Firmalara gönder', teklif: 'Teklifler', evrak: 'Evrak', gecmis: 'Geçmiş' };
 let sonTalep = null, sonSekme = 'ozet';
 const talepSayfasi4 = SAYFA.talep;
 SAYFA.talep = async id => {
@@ -306,8 +338,9 @@ SAYFA.talep = async id => {
   }
   const d = await api('talepler/' + id), t = d.talep, ana = $('#ana'), h1 = ana.querySelector('h1');
   if (!h1 || t.birlesik) return;
-  if (sonTalep !== id) { sonTalep = id; sonSekme = 'ozet'; }
+  if (sonTalep !== String(id)) { sonTalep = String(id); sonSekme = 'ozet'; }
   const sekmeOf = el => {
+    if (el.id === 'gkart') return 'gonder';
     if (['te', 'tice'].includes(el.id)) return 'teklif';
     if (['rf', 'ekf', 'gf', 'dkart'].includes(el.id)) return 'evrak';
     const b = el.querySelector('h2')?.textContent || '';
@@ -317,6 +350,7 @@ SAYFA.talep = async id => {
     return 'ozet';
   };
   if (t.durum === 'teklif') { ana.insertAdjacentHTML('beforeend', '<div class="kart" id="tice"></div>'); teklifIceAktarKart(id, d); }
+  ana.insertAdjacentHTML('beforeend', '<div class="kart" id="gkart"></div>'); await gonderKart(id, d);
   const parcalar = [...ana.children].filter(c => c !== h1 && !c.classList.contains('uyari'));
   parcalar.forEach(c => c.dataset.sekme = sekmeOf(c));
   const s = siradaki(t, d);
@@ -346,7 +380,7 @@ const KILAVUZ = {
     ['Değerlendirme', 'Talepler → talep → Özet → Değerlendirme', 'Talebi inceleyin: Değerlendirmeye al, Birime iade et (not yazın) ya da Reddet. Katalog kalemlerinin TKYS kodlarını kontrol edin.'],
     ['Şartname', 'Özet → Teknik şartname', 'Şartname gerekiyorsa teknik personele atayın; gerekmiyorsa “Şartname gerekmiyor” deyin. Personel yazıp gönderince okuyup Onayla ya da düzeltmeye gönder.'],
     ['Firmalar', 'Yönetim → Firmalar', 'Teklif alacağınız firmaları ekleyin (unvan, vergi no, adres, yetkili, IBAN). Bilgiler sipariş, sözleşme ve tutanaklara kendiliğinden yazılır.'],
-    ['Teklif isteme', 'Özet → Boş teklif formu / Teklif formu (Excel)', 'Teklif toplama aşamasına geçin. Excel formunu e-postayla firmalara gönderin. Davet yazısı için Evrak sekmesindeki kontrol listesinden taslak alın.'],
+    ['Teklif isteme', 'Firmalara gönder sekmesi', 'Teklif toplama aşamasına geçin. Firmaları seçin, Excel formunu indirip e-postaya ekleyerek gönderin (E-posta düğmesi hazır metinle açar). Gönderince “Gönderildi”ye basın; davet yazısı gerekiyorsa firma satırından alın.'],
     ['Teklifleri girme', 'Teklifler sekmesi', 'Firma doldurup geri gönderince “Firmadan gelen teklif formunu içe aktar”a yükleyin ya da “Teklif gir” formunu elle doldurun. Yasaklılık teyit tarihini EKAP’tan bakıp yazın.'],
     ['Karşılaştırma ve seçim', 'Teklifler sekmesi', 'Yaklaşık maliyet, 22/d limiti ve en uygun teklif otomatik hesaplanır. Seçtiğiniz firma için Özet’ten Onay aşamasına geçin.'],
     ['Evrak', 'Evrak sekmesi → İhale dosyası kontrol listesi', 'Lüzum onayı, piyasa fiyat araştırması, yaklaşık maliyet ve onay belgesi için Taslak’ı yazdırıp imzalatın, imzalı halini Yükle ile ekleyin. Eksik evrak kırmızı/sarı etiketle görünür.'],
