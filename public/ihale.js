@@ -51,6 +51,7 @@ function dosyaMaddeleri(t, d) {
   const maliyet = z => M('maliyet', 'Yaklaşık maliyet', z, z === 'Zorunlu' ? 'Hazırlanması gerekir.' : 'Doğrudan temin alımlarında idare gerekli görürse yapar.', { belge: 'maliyet', oto: d.yaklasik > 0 });
   const onay = M('onay', 'Onay belgesi', 'Zorunlu', 'Alımın konusu, miktarı, ödenek ve tertibi; harcama yetkilisi imzalar (Tebliğ md. 3/g).', { belge: 'onaybelgesi', yukle: 'onay', oto: ek('onay') });
   const ekap = M('ekap', 'EKAP kayıt numarası', 'Zorunlu', 'Alım EKAP’a kaydedilir; numara “Resmi sistem bilgileri”ne yazılır.', { oto: !!t.ekap_no });
+  const secim = M('secim', 'Firma seçimi (en uygun teklif)', 'Zorunlu', 'Teklifler sekmesinde firmaların fiyatlarını girip en uygun teklifi seçin.', { oto: !!t.secilen });
   const yasak = M('yasak', 'Yasaklılık teyidi', 'Zorunlu', 'Seçilen firmanın Kurum yasaklılar listesinde olmadığı teyit edilir (22/d alımlarında).', { belge: 'yasak', oto: !!sec?.yasak_teyit });
   const davet = M('davet', 'Teklif isteme / davet yazısı', 'İsteğe bağlı', 'Duyuru veya davet yapılırsa teklif süresi en az 24 saat olmalıdır (Tebliğ md. 6).', { belge: 'davet' });
   const siparis = M('siparis', 'Sipariş yazısı', 'Zorunlu', 'Seçilen firmaya gönderilir; firma bilgileri otomatik dolar.', { belge: 'siparis' });
@@ -64,8 +65,21 @@ function dosyaMaddeleri(t, d) {
   const sonuc = M('sonuc', 'Alım sonucunun Kuruma bildirimi', 'Zorunlu', 'Alımın yapıldığı ayı izleyen ayın en geç 10. gününe kadar (Tebliğ md. 4/9).', {});
   if (t.usul === 'dmo') return [luzum, onay, M('dmo', 'DMO sipariş numarası', 'Zorunlu', 'Numarayı “Resmi sistem bilgileri”ne yazın.', { oto: !!t.dmo_no }), muayene, fatura, tif, mys];
   if (t.usul === 'ihale') return [luzum, ...sart, M('idari', 'İdari şartname', 'Zorunlu', 'İhale dokümanının parçası.', {}), maliyet('Zorunlu'), onay, M('ilan', 'İlan', 'Zorunlu', 'İhale usulüne göre ilan edilir.', {}), M('komisyon', 'İhale komisyonu onayı', 'Zorunlu', 'Komisyon üyelerinin görevlendirilmesi.', {}), M('karar', 'İhale kararı ve onayı', 'Zorunlu', 'Komisyon kararı ve ihale yetkilisi onayı.', {}), M('teminat', 'Kesin teminat', 'Duruma bağlı', 'İhale dokümanında isteniyorsa.', {}), soz, muayene, fatura, tif, mys];
-  if (t.usul === '21f') return [luzum, ...sart, fiyat, maliyet('Zorunlu'), onay, ekap, davet, siparis, soz, muayene, fatura, tif, mys];
-  return [luzum, ...sart, fiyat, maliyet('İsteğe bağlı'), onay, ekap, davet, yasak, siparis, soz, muayene, fatura, vergi, tif, mys, ekapsonuc, sonuc];
+  if (t.usul === '21f') return [luzum, ...sart, fiyat, maliyet('Zorunlu'), onay, ekap, davet, secim, siparis, soz, muayene, fatura, tif, mys];
+  return [luzum, ...sart, fiyat, maliyet('İsteğe bağlı'), onay, ekap, davet, secim, yasak, siparis, soz, muayene, fatura, vergi, tif, mys, ekapsonuc, sonuc];
+}
+
+
+// ---------- Evrak sihirbazı: talepten ödemeye sıralı adımlar ----------
+const FAZ = { luzum: '1. İhtiyaç', sartname: '2. Teknik şartname', idari: '2. Teknik şartname', fiyat: '3. Fiyat araştırması', maliyet: '3. Fiyat araştırması', onay: '4. Onay ve EKAP kaydı', ekap: '4. Onay ve EKAP kaydı', davet: '4. Onay ve EKAP kaydı', ilan: '4. Onay ve EKAP kaydı', komisyon: '4. Onay ve EKAP kaydı', secim: '5. Firma seçimi', yasak: '5. Firma seçimi', siparis: '6. Sipariş ve sözleşme', sozlesme: '6. Sipariş ve sözleşme', dmo: '6. Sipariş ve sözleşme', muayene: '7. Teslim ve kabul', fatura: '8. Ödeme', vergi: '8. Ödeme', tif: '8. Ödeme', mys: '8. Ödeme', ekapsonuc: '8. Ödeme', sonuc: '9. Sonuç bildirimi' };
+function sihirbaz(l, tamam) {
+  let faz = '';
+  const sira = l.map((x, i) => { faz = FAZ[x.id] || faz; return { ...x, faz, no: i + 1 }; });
+  const zorunlu = x => x.z === 'Zorunlu', bitti = sira.filter(x => zorunlu(x) && tamam(x)).length, toplam = sira.filter(zorunlu).length;
+  const simdi = sira.find(x => !tamam(x) && zorunlu(x)), yuzde = toplam ? Math.round(bitti * 100 / toplam) : 100;
+  const kart = simdi ? `<div class="sirada"><b>ŞİMDİ — ${simdi.no}. adım: ${e(simdi.ad)}</b><p>${e(simdi.not)}</p><p>${simdi.belge ? `<button data-dt="${simdi.belge}">Taslağı aç / yazdır</button>` : ''}${simdi.yukle ? `<button class="ikincil" data-dy="${simdi.yukle}">İmzalı belgeyi yükle</button>` : ''}${simdi.oto ? '' : `<button class="ikincil" data-yap="${simdi.id}">Yaptım, sonraki adıma geç</button>`}</p></div>` : `<div class="sirada yesil"><b>Zorunlu tüm adımlar tamam.</b> İsteğe bağlı veya kurumunuza göre değişen maddeleri aşağıdan kontrol edin.</div>`;
+  const gruplar = [...new Set(sira.map(x => x.faz))].map(f => `<div class="faz"><h3>${e(f)}</h3><ul class="adimliste">${sira.filter(x => x.faz === f).map(x => `<li class="${tamam(x) ? 'bitti' : simdi && x.id === simdi.id ? 'simdi' : ''}">${tamam(x) ? '✔' : simdi && x.id === simdi.id ? '▶' : '○'} ${x.no}. ${e(x.ad)}${zorunlu(x) ? '' : ' <small>(' + e(x.z) + ')</small>'}</li>`).join('')}</ul></div>`).join('');
+  return `<h2>Evrak sihirbazı</h2><div class="ilerleme" role="progressbar" aria-valuenow="${yuzde}" aria-valuemin="0" aria-valuemax="100"><span style="width:${yuzde}%"></span></div><p><b>${bitti} / ${toplam}</b> zorunlu adım tamam (%${yuzde}).</p>${kart}${gruplar}`;
 }
 
 const talepSayfasi3 = SAYFA.talep;
@@ -78,10 +92,11 @@ SAYFA.talep = async id => {
   const ciz = () => {
     const l = dosyaMaddeleri(t, d), tamam = x => !!(x.oto || elle[x.id]), sf = (d.teklifler || []).find(x => x.id === t.secilen), eksikF = sf ? ['adres', 'vergi', 'yetkili'].filter(k => !sf[k]) : [];
     const firmaUyari = eksikF.length ? `<div class="uyari">${e(sf.unvan)} için firma bilgisi eksik (${eksikF.map(k => ({ adres: 'adres', vergi: 'vergi dairesi/no', yetkili: 'yetkili' }[k])).join(', ')}). <a href="#firmalar">Firmalar</a> sayfasından tamamlayın; sipariş, sözleşme ve tutanaklara otomatik yazılır.</div>` : '';
-    $('#dkart').innerHTML = `<h2>İhale dosyası kontrol listesi — ${USUL[t.usul]}</h2>${firmaUyari}<p><button class="ikincil" data-ekapozet="1">EKAP giriş özeti</button><button class="ikincil" data-paket="1">Evrak paketini yazdır</button><button class="ikincil" data-ekappaket="1">Dosya arşivi (ZIP)</button></p><p><b>${l.filter(tamam).length} / ${l.length}</b> madde tamam. Sistemde bulunan maddeler otomatik işaretlenir; imzalı belgeyi yüklediğinizde de işaretlenir.</p>
+    $('#dkart').innerHTML = sihirbaz(l, tamam) + `<details class="tum"><summary>Tüm evrak listesi (tablo ve kutucuklar) — ${USUL[t.usul]}</summary><h2>İhale dosyası kontrol listesi</h2>${firmaUyari}<p><button class="ikincil" data-ekapozet="1">EKAP giriş özeti</button><button class="ikincil" data-paket="1">Evrak paketini yazdır</button><button class="ikincil" data-ekappaket="1">Dosya arşivi (ZIP)</button></p><p><b>${l.filter(tamam).length} / ${l.length}</b> madde tamam. Sistemde bulunan maddeler otomatik işaretlenir; imzalı belgeyi yüklediğinizde de işaretlenir.</p>
     ${tablo(['', 'Evrak', 'Durum', ''], l.map(x => `<tr><td><input type="checkbox" data-dm="${x.id}" ${tamam(x) ? 'checked' : ''} ${x.oto ? 'disabled' : ''} aria-label="${e(x.ad)}"></td><td><b>${e(x.ad)}</b><br><small>${e(x.z)} · ${e(x.not)}</small></td><td>${x.oto ? '<span class="etiket yesil">Sistemde var</span>' : elle[x.id] ? '<span class="etiket yesil">İşaretlendi</span>' : x.z === 'Zorunlu' ? '<span class="etiket sari">Eksik</span>' : '<span class="etiket">—</span>'}</td><td>${x.belge ? `<button class="ikincil" data-dt="${x.belge}">Taslak</button>` : ''}${x.yukle ? `<button class="ikincil" data-dy="${x.yukle}">Yükle</button>` : ''}</td></tr>`))}
-    ${t.usul === 'ihale' ? '<small>İhale usulünde süreç EKAP üzerinden yürür; bu liste yalnız evrak takibi içindir.</small>' : ''}`;
+    ${t.usul === 'ihale' ? '<small>İhale usulünde süreç EKAP üzerinden yürür; bu liste yalnız evrak takibi içindir.</small>' : ''}</details>`;
     $$('[data-dm]').forEach(c => c.onchange = dene(async () => { await api(`talepler/${id}/dosya`, { madde: c.dataset.dm, yapildi: c.checked }); if (c.checked) elle[c.dataset.dm] = 1; else delete elle[c.dataset.dm]; ciz(); }));
+    tikla('[data-yap]', async b => { await api(`talepler/${id}/dosya`, { madde: b.dataset.yap, yapildi: true }); elle[b.dataset.yap] = 1; ciz(); });
     tikla('[data-ekapozet]', () => git('ekapozet/' + id));
     tikla('[data-paket]', () => git('paket/' + id));
     tikla('[data-ekappaket]', () => git('ekappaket/' + id));
@@ -360,6 +375,7 @@ SAYFA.talep = async id => {
   ana.insertAdjacentHTML('beforeend', '<div class="kart" id="gkart"></div>'); await gonderKart(id, d);
   const parcalar = [...ana.children].filter(c => c !== h1 && !c.classList.contains('uyari'));
   parcalar.forEach(c => c.dataset.sekme = sekmeOf(c));
+  { const dk = $('#dkart'), ilk = parcalar.find(c => c.dataset.sekme === 'evrak'); if (dk && ilk && dk !== ilk) ana.insertBefore(dk, ilk); } // evrak sihirbazı sekmenin en üstünde
   const s = siradaki(t, d);
   h1.insertAdjacentHTML('afterend', `${adimCubugu(t)}${s ? `<div class="kart sirada"><b>Sıradaki adım:</b> ${e(s[0])}${s[1] !== 'ozet' ? ` <button class="ikincil" data-sek="${s[1]}">${SEKME[s[1]]} sekmesine git →</button>` : ''}</div>` : ''}<div class="sekmeler">${Object.entries(SEKME).map(([k, v]) => `<button data-sek="${k}">${v}</button>`).join('')}</div>`);
   const goster = k => { sonSekme = k; parcalar.forEach(c => c.hidden = c.dataset.sekme !== k); $$('.sekmeler [data-sek]').forEach(b => b.classList.toggle('aktif', b.dataset.sek === k)); };
