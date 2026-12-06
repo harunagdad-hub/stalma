@@ -52,6 +52,7 @@ Her rol için Yardım menüsünde adım adım kılavuz vardır.
 - Yaklaşık maliyet, 22/d limit kontrolü, fiyat karşılaştırma, fiyat geçmişi.
 - Resmi yazışma biçiminde taslak belgeler (lüzum onayı, davet, yasaklılık teyidi, onay belgesi, sipariş, sözleşme, muayene).
 - Ayarlar'da harcama yetkilisi, gerçekleştirme görevlisi, komisyon üyeleri, bütçe tertibi ve idare adresi bir kez girilir; belgelerin imza blokları ve ilgili alanları otomatik dolar. Her belgede "Word olarak indir" (.doc) ve "Metni kopyala (EBYS)" düğmeleri vardır.
+- Yönetim → Mevzuat özeti: ihale usulleri, doğrudan temin ve pazarlık kuralları, 2026 limitleri ve resmî kaynak bağlantıları (özettir, resmî metin değildir).
 - İhale dosyası kontrol listesi, evrak paketi yazdırma, EKAP giriş özeti ve dosya arşivi (ZIP).
 - Sözleşmeler: bitiş uyarıları, arıza kayıtları, sözleşme inceleme listesi (4735 md. 7), Excel/CSV'den toplu yükleme.
 - İşlem kayıtları (Yönetim → İşlem kayıtları): giriş, değişiklik ve indirmeleri kim yaptı.

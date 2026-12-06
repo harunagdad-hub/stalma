@@ -54,16 +54,18 @@ function dosyaMaddeleri(t, d) {
   const yasak = M('yasak', 'Yasaklılık teyidi', 'Zorunlu', 'Seçilen firmanın Kurum yasaklılar listesinde olmadığı teyit edilir (22/d alımlarında).', { belge: 'yasak', oto: !!sec?.yasak_teyit });
   const davet = M('davet', 'Teklif isteme / davet yazısı', 'İsteğe bağlı', 'Duyuru veya davet yapılırsa teklif süresi en az 24 saat olmalıdır (Tebliğ md. 6).', { belge: 'davet' });
   const siparis = M('siparis', 'Sipariş yazısı', 'Zorunlu', 'Seçilen firmaya gönderilir; firma bilgileri otomatik dolar.', { belge: 'siparis' });
-  const soz = M('sozlesme', 'Sözleşme veya sipariş yazısı', 'Duruma bağlı', 'Teslimi veya yapımı belli bir süre gerektiren alımlarda zorunlu; tek seferlik teslimde gerekmez (Tebliğ md. 4/5).', { belge: 'sozlesme', yukle: 'sozlesme', oto: ek('sozlesme') });
+  const soz = M('sozlesme', 'Sözleşme veya sipariş yazısı', 'Duruma bağlı', 'Teslimi veya yapımı belli bir süre gerektiren alımlarda zorunlu; tek seferlik teslimde gerekmez (Tebliğ md. 4/3). Sözleşme yapılırsa damga vergisi makbuzunu ödeme evrakına ekleyin.', { belge: 'sozlesme', yukle: 'sozlesme', oto: ek('sozlesme') });
   const muayene = M('muayene', 'Muayene ve kabul tutanağı', 'Zorunlu', 'Teslim alınan mal / hizmet için komisyon tutanağı.', { belge: 'muayene', yukle: 'muayene', oto: ek('muayene') });
   const fatura = M('fatura', 'Fatura', 'Zorunlu', 'Faturayı yükleyin.', { yukle: 'fatura', oto: ek('fatura') });
   const tif = M('tif', 'Taşınır işlem fişi (TKYS)', 'Zorunlu', 'Numarayı “Resmi sistem bilgileri”ne yazın.', { oto: !!t.tif_no });
   const mys = M('mys', 'Ödeme emri (MYS)', 'Zorunlu', 'Numarayı “Resmi sistem bilgileri”ne yazın.', { oto: !!t.mys_no });
+  const vergi = M('vergi', 'Vergi borcu yoktur belgesi', 'Kurumunuza göre', 'Bazı üniversite harcama genelgelerinde belli tutarın üzerindeki ödemelerde istenir; kendi kurumunuzun genelgesine bakın.', {});
+  const ekapsonuc = M('ekapsonuc', 'EKAP doğrudan temin sonuç belgesi', 'Kurumunuza göre', 'Bazı üniversitelerde ödeme emrine eklenmesi istenir (EKAP kaydı tamamlandıktan sonra alınır).', {});
   const sonuc = M('sonuc', 'Alım sonucunun Kuruma bildirimi', 'Zorunlu', 'Alımın yapıldığı ayı izleyen ayın en geç 10. gününe kadar (Tebliğ md. 4/9).', {});
   if (t.usul === 'dmo') return [luzum, onay, M('dmo', 'DMO sipariş numarası', 'Zorunlu', 'Numarayı “Resmi sistem bilgileri”ne yazın.', { oto: !!t.dmo_no }), muayene, fatura, tif, mys];
   if (t.usul === 'ihale') return [luzum, ...sart, M('idari', 'İdari şartname', 'Zorunlu', 'İhale dokümanının parçası.', {}), maliyet('Zorunlu'), onay, M('ilan', 'İlan', 'Zorunlu', 'İhale usulüne göre ilan edilir.', {}), M('komisyon', 'İhale komisyonu onayı', 'Zorunlu', 'Komisyon üyelerinin görevlendirilmesi.', {}), M('karar', 'İhale kararı ve onayı', 'Zorunlu', 'Komisyon kararı ve ihale yetkilisi onayı.', {}), M('teminat', 'Kesin teminat', 'Duruma bağlı', 'İhale dokümanında isteniyorsa.', {}), soz, muayene, fatura, tif, mys];
   if (t.usul === '21f') return [luzum, ...sart, fiyat, maliyet('Zorunlu'), onay, ekap, davet, siparis, soz, muayene, fatura, tif, mys];
-  return [luzum, ...sart, fiyat, maliyet('İsteğe bağlı'), onay, ekap, davet, yasak, siparis, soz, muayene, fatura, tif, mys, sonuc];
+  return [luzum, ...sart, fiyat, maliyet('İsteğe bağlı'), onay, ekap, davet, yasak, siparis, soz, muayene, fatura, vergi, tif, mys, ekapsonuc, sonuc];
 }
 
 const talepSayfasi3 = SAYFA.talep;
@@ -290,7 +292,7 @@ SAYFA.denetim = async () => {
   $('#ana').innerHTML = `<h1>İşlem kayıtları</h1><p>Son ${l.length} işlem. Parolalar ve belge içerikleri kaydedilmez.</p><div class="kart">${tablo(['Zaman', 'Kişi', 'İşlem', 'Adres'], l.map(x => `<tr><td>${new Date(x.zaman).toLocaleString('tr-TR')}</td><td>${e(x.kim)}</td><td>${e(x.ne)}</td><td><small>${e(x.ip)}</small></td></tr>`))}</div>`;
 };
 SAYFA.yonetim = () => {
-  const K = [['firmalar', 'Firmalar', 'Firma bilgileri, IBAN, vergi no'], ['kullanicilar', 'Kullanıcılar', 'Birim ve teknik personel hesapları'], ['rapor', 'Rapor', 'Birim, firma ve yıl bazında alımlar, %10 takibi'], ['fiyatlar', 'Fiyat geçmişi', 'Daha önce alınan ürünlerin fiyatları'], ['sablonlar', 'Şartname şablonları', 'Hazır şartname metinleri'], ['denetim', 'İşlem kayıtları', 'Kim, ne zaman, ne yaptı (giriş, değişiklik, indirme)'], ['ayarlar', 'Ayarlar', 'Kurum adı, 22/d limiti, ödenek'], ['parola', 'Parolam', 'Parolamı değiştir']];
+  const K = [['firmalar', 'Firmalar', 'Firma bilgileri, IBAN, vergi no'], ['kullanicilar', 'Kullanıcılar', 'Birim ve teknik personel hesapları'], ['rapor', 'Rapor', 'Birim, firma ve yıl bazında alımlar, %10 takibi'], ['fiyatlar', 'Fiyat geçmişi', 'Daha önce alınan ürünlerin fiyatları'], ['sablonlar', 'Şartname şablonları', 'Hazır şartname metinleri'], ['mevzuat', 'Mevzuat özeti', 'İhale usulleri, doğrudan temin ve pazarlık kuralları, güncel limitler, resmî kaynaklar'], ['denetim', 'İşlem kayıtları', 'Kim, ne zaman, ne yaptı (giriş, değişiklik, indirme)'], ['ayarlar', 'Ayarlar', 'Kurum adı, 22/d limiti, ödenek'], ['parola', 'Parolam', 'Parolamı değiştir']];
   $('#ana').innerHTML = `<h1>Yönetim</h1><div class="izgara">${K.map(([k, ad, ac]) => `<div class="kart"><h2>${ad}</h2><p>${ac}</p><button data-git="${k}">Aç</button></div>`).join('')}</div>`;
   tikla('[data-git]', b => git(b.dataset.git));
 };
@@ -453,6 +455,50 @@ SAYFA.belgeler = async () => {
   $('#ana').insertAdjacentHTML('beforeend', `<div class="kart"><h2>Şartname şablonları</h2><p>Teknik şartnamelerde kullanılan hazır metinler.</p><button class="ikincil" data-git="sablonlar">Şablonları aç</button></div><div class="kart"><h2>Boş evrak şablonları</h2><p>Yazdırıp elle doldurabilir veya PDF olarak kaydedebilirsiniz. Bir talebe ait dolu taslaklar için talebin içindeki “İhale dosyası kontrol listesi” kartını kullanın. İmzalı hâlini ilgili talebe veya buraya yükleyin.</p>${Object.entries(S).map(([k, v]) => `<button class="ikincil" data-bos="${k}">${e(v)}</button>`).join('')}</div>`);
   tikla('[data-git]', b => git(b.dataset.git));
   tikla('[data-bos]', b => belge(b.dataset.bos, { talep: { yil: '20..', id: '....', konu: '........................', gerekce: '', usul: '22d', birim: '', secilen: null, sartname: '', ekap_no: '', dmo_no: '' }, kalemler: [1, 2, 3].map(() => ({ ad: '........................', aciklama: '', miktar: '', birim: '' })), teklifler: [], yaklasik: 0 }));
+};
+
+
+// ---------- Mevzuat özeti ----------
+SAYFA.mevzuat = () => {
+  const L = (u, a) => `<a href="${u}" target="_blank" rel="noopener">${a}</a>`;
+  const usul = [
+    ['Açık ihale', 'md. 19', 'Temel usul. Şartları taşıyan her istekli teklif verebilir. Danışmanlık hariç, kanunda ayrıca belirtilmedikçe uygulanır. EKAP üzerinden yapılır; ilan ve süreler md. 13’e göre.'],
+    ['Belli istekliler arasında', 'md. 20', 'Özel uzmanlık / ileri teknoloji gerektiren işler ve yaklaşık maliyeti eşik değerin yarısını aşan yapım işleri. Ön yeterlik zorunlu; yalnız davet edilen adaylar teklif verir. Yeterli aday 5’ten, teklif 3’ten azsa ihale iptal edilir.'],
+    ['Pazarlık usulü', 'md. 21 (a–f)', 'Yalnız sayılan hallerde: (a) açık / belli istekliler ihalesinde teklif gelmemesi, (b) beklenmeyen acil durum, (c) acil savunma / güvenlik, (d) Ar-Ge, (e) teknik ve mali özellikleri belirlenemeyen özgün iş, (f) eşik altı mal / hizmet alımı (yapım işi hariç). İlan: a, d, e’de gerekli; b, c, f’de gerekmez. İlansız ise en az 3 aday davet edilir. İki aşama: teknik görüşme, sonra yazılı nihai fiyat. b, c, f EKAP’tan yapılır.'],
+    ['Doğrudan temin', 'md. 22 (a–g…)', 'İhale usulü değildir. (a) tek kişinin karşılayabildiği ihtiyaç, (b) özel hak, (c) uyum / standart için ilk alımın yapıldığı kişiden (toplam 3 yılı geçmeyen), (d) parasal limit altı alımlar, (e) taşınmaz alım / kiralama, (f) ilaç, aşı, tıbbi sarf, (g) milletlerarası tahkim avukatlık hizmeti. Ayrıntı için resmî metne bakın.']
+  ];
+  const kars = [
+    ['İlan', 'Yok (isteğe bağlı duyuru)', '21/f’de yok; ≥3 aday davet', 'Zorunlu'],
+    ['EKAP', 'Doğrudan temin kaydı + sonuç bildirimi', 'Elektronik (EKAP)', 'Elektronik (EKAP)'],
+    ['Komisyon', 'Yok; görevli kişiler fiyat araştırır', 'İhale komisyonu', 'İhale komisyonu'],
+    ['Yaklaşık maliyet', 'İdare gerekli görürse (mal / hizmet)', 'Yapılır', 'Yapılır'],
+    ['Yasaklılık teyidi', 'Evet (22/d)', 'Kanun hükümlerine göre', 'Kanun hükümlerine göre'],
+    ['Sözleşme', 'Süreli alım ve 22/c’de zorunlu', 'Yapılır', 'Yapılır']
+  ];
+  $('#ana').innerHTML = `<h1>Mevzuat özeti</h1><div class="uyari">Bu sayfa özettir; resmî metin değildir ve hukuki görüş yerine geçmez. Karar vermeden önce aşağıdaki resmî kaynaklardan güncel metni okuyun. Limitler her yıl ocakta yeniden belirlenir.</div>
+  <div class="kart"><h2>2026 parasal sınırlar (01.02.2026 – 31.01.2027)</h2>${tablo(['Hüküm', 'Tutar (KDV hariç)'], [
+    '<tr><td>22/d – büyükşehir belediyesi sınırları içindeki idareler</td><td class="s">1.021.827 ₺</td></tr>',
+    '<tr><td>22/d – diğer idareler</td><td class="s">340.391 ₺</td></tr>',
+    '<tr><td>21/f pazarlık usulü</td><td class="s">3.406.508 ₺</td></tr>'])}<p><small>Kaynak: Kamu İhale Tebliği (No: 2026/1), yürürlük 01.02.2026. Bu programdaki Ayarlar sayfasında kayıtlı 22/d limiti: <b>${para(Number(ayar.limit_22d || 0) * 100)}</b>. Erzincan büyükşehir olmadığı için “diğer idareler” değeri uygulanıyor görünüyor; kurumunuzun sınıfını teyit edin.</small></p></div>
+  <div class="kart"><h2>Usullerin özeti (4734 sayılı Kanun)</h2>${tablo(['Usul', 'Madde', 'Ne zaman / nasıl'], usul.map(r => `<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td></tr>`))}</div>
+  <div class="kart"><h2>Doğrudan temin ve pazarlık usulü yan yana</h2>${tablo(['Konu', 'Doğrudan temin 22/d', 'Pazarlık 21/f', 'Açık ihale'], kars.map(r => `<tr><td><b>${r[0]}</b></td><td>${r[1]}</td><td>${r[2]}</td><td>${r[3]}</td></tr>`))}<p><small>Pazarlık ve ihale satırlarındaki bazı hususlar (ör. komisyon, teminat, süreler) alıma göre değişir; ilgili uygulama yönetmeliğine bakın.</small></p></div>
+  <div class="kart"><h2>22/d alımlarında dikkat edilecekler</h2><ul>
+  <li><b>Onay belgesi:</b> alımın nevi, niteliği, miktarı, gerekirse yaklaşık maliyeti, ödeneği ve tertibi ile avans ve fiyat farkı şartlarını gösterir; harcama yetkilisi imzalar (Doğrudan Temin Tebliği md. 3/g, 4/2).</li>
+  <li><b>Piyasa fiyat araştırması:</b> harcama yetkilisinin görevlendirdiği kişi(ler) yapar; ilan, teminat, komisyon ve yeterlik kuralları aranmaz; elektronik ortamda yapılabilir (md. 4/2-3).</li>
+  <li><b>Yasaklılık teyidi:</b> 22/d alımlarında alınacak kişi EKAP yasaklılar listesinden kontrol edilir; listedeyse alım yapılmaz (md. 4/8).</li>
+  <li><b>Sözleşme:</b> teslimi / yapımı belli bir süre gerektiren alımlarda ve 22/c alımlarında zorunludur; fiyat araştırmasıyla yapılan alımlarda teminat zorunlu değildir (md. 4/3, 4/5).</li>
+  <li><b>Bölme yasağı:</b> limitin altında kalmak için aynı nitelikteki alım parçalara bölünmez.</li>
+  <li><b>Yıllık %10 sınırı:</b> 21/f ve 22/d kapsamındaki alımların yıllık toplamı bütçe ödeneğinin %10’unu (Kamu İhale Kurulu uygun görmedikçe) aşamaz (Kanun md. 62/ı). Rapor sayfasındaki %10 takibi ön takip içindir.</li>
+  <li><b>EKAP kaydı:</b> kayıt numarası EKAP’tan otomatik verilir; alım sonucu, alımın yapıldığı ayı izleyen ayın en geç 10. gününe kadar bildirilir (md. 4/9). Sonuç gönderildikten sonra 30 iş günü içinde “Geri Al” yapılabilir.</li>
+  <li><b>Ödeme evrakı:</b> genelde fatura, onay belgesi, piyasa fiyat araştırma tutanağı, gerekliyse sözleşme, muayene-kabul tutanağı ve (mal alımlarında) taşınır işlem fişi eklenir. Ayrıntılar kurumunuzun harcama genelgesindedir.</li></ul></div>
+  <div class="kart"><h2>Resmî kaynaklar</h2><ul>
+  <li>${L('https://www.mevzuat.gov.tr/mevzuatmetin/1.5.4734.pdf', '4734 sayılı Kamu İhale Kanunu (mevzuat.gov.tr)')}</li>
+  <li>${L('https://resmigazete.gov.tr/eskiler/2023/07/20230711-10.htm', 'Doğrudan Temin Yöntemiyle Yapılacak Alımlara İlişkin Tebliğ (RG 11.07.2023)')}; konsolide metin: ${L('https://www.lexpera.com.tr/mevzuat/tebligler/dogrudan-temin-yontemiyle-yapilacak-alimlara-iliskin-teblig-1', 'Lexpera')}</li>
+  <li>${L('https://www.lexpera.com.tr/resmi-gazete/metin/kamu-ihale-tebligi-no-2026-1-33145', 'Kamu İhale Tebliği No: 2026/1 (2026 eşik değerleri)')}</li>
+  <li>${L('https://dsim.marmara.edu.tr/dosya/dsim/DogrudanTeminKullaniciKilavuzuv1.1%20(4)(1).pdf', 'EKAP Doğrudan Temin kullanıcı kılavuzu')}</li>
+  <li>${L('https://ekapakademi.kik.gov.tr', 'EKAP Akademi (KİK eğitim ve kılavuzları)')}</li></ul><p><small>Özetin hazırlandığı tarih: Aralık 2026. Mevzuat değişebilir; son hâlini resmî kaynaktan doğrulayın.</small></p></div>
+  <button class="ikincil" data-git="yonetim">← Yönetim</button>`;
+  tikla('[data-git]', b => git(b.dataset.git));
 };
 
 basla().catch(() => girisEkrani());
