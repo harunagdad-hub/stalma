@@ -60,8 +60,9 @@ const get = (s, ...p) => db.prepare(s).get(...p);
 const run = (s, ...p) => db.prepare(s).run(...p);
 function tx(fn) { db.exec('BEGIN IMMEDIATE'); try { const r = fn(); db.exec('COMMIT'); return r; } catch (e) { db.exec('ROLLBACK'); throw e; } }
 
+const IMZA_ALANLARI = ['harcama', 'gerceklestirme', 'komisyon_baskan', 'komisyon_uye1', 'komisyon_uye2', 'fiyat1', 'fiyat2', 'fiyat3', 'butce_tertip', 'idare_adres', 'idare_vergi'];
 // Varsayılanlar: 01.02.2026-31.01.2027, büyükşehir sınırı DIŞINDAKİ idareler.
-for (const [a, d] of [['kurum', 'Erzincan Binali Yıldırım Üniversitesi'], ['daire', 'Bilgi İşlem Daire Başkanlığı'], ['limit_22d', '340391'], ['limit_donem', '01.02.2026 - 31.01.2027'], ['odenek', '0']])
+for (const [a, d] of [['kurum', 'Erzincan Binali Yıldırım Üniversitesi'], ['daire', 'Bilgi İşlem Daire Başkanlığı'], ['limit_22d', '340391'], ['limit_donem', '01.02.2026 - 31.01.2027'], ['odenek', '0'], ...IMZA_ALANLARI.map(a => [a, ''])])
   run('INSERT OR IGNORE INTO ayar VALUES(?,?)', a, d);
 run("UPDATE ayar SET deger='Erzincan Binali Yıldırım Üniversitesi' WHERE ad='kurum' AND deger='Üniversite Adı'");
 const ayarlar = () => Object.fromEntries(all('SELECT * FROM ayar').map(r => [r.ad, r.deger]));
@@ -173,7 +174,7 @@ const rotalar = [];
 const rota = (m, desen, roller, fn) => rotalar.push({ m, re: new RegExp('^' + desen + '$'), roller, fn });
 const HERKES = ['birim', 'satinalma', 'teknik'], SA = ['satinalma'];
 
-rota('GET', '/api/ben', HERKES, u => ({ kullanici: { id: u.id, ad: u.ad, rol: u.rol, birim: u.birim, degistirmeli: u.degistirmeli, demo: DEMO }, ayar: u.rol === 'satinalma' ? ayarlar() : { kurum: ayarlar().kurum, daire: ayarlar().daire } }));
+rota('GET', '/api/ben', HERKES, u => ({ kullanici: { id: u.id, ad: u.ad, rol: u.rol, birim: u.birim, degistirmeli: u.degistirmeli, demo: DEMO }, ayar: u.rol === 'satinalma' ? ayarlar() : Object.fromEntries(Object.entries(ayarlar()).filter(([k]) => ['kurum', 'daire', ...IMZA_ALANLARI].includes(k))) }));
 rota('POST', '/api/parola', HERKES, (u, b) => {
   kontrol(dogru(String(b.eski || ''), u.parola), 'Mevcut parola yanlış');
   kontrol(String(b.yeni || '').length >= 8 && b.yeni !== b.eski, 'Yeni parola en az 8 karakter ve farklı olmalı');
@@ -319,6 +320,7 @@ rota('POST', '/api/kullanicilar/(\\d+)', SA, (u, b, id) => tx(() => {
 }));
 rota('POST', '/api/ayar', SA, (u, b) => tx(() => {
   for (const a of ['kurum', 'daire', 'limit_donem']) run('UPDATE ayar SET deger=? WHERE ad=?', metin(b[a], a, 200), a);
+  for (const a of IMZA_ALANLARI) if (b[a] !== undefined) run('UPDATE ayar SET deger=? WHERE ad=?', metin(b[a], a, 200, false), a);
   for (const a of ['limit_22d', 'odenek']) run('UPDATE ayar SET deger=? WHERE ad=?', String(sayi(b[a], a, 0, 1e12)), a);
 }));
 
